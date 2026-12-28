@@ -6,10 +6,14 @@
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#0d3340">
 <title>Jouw whirlpool: zo werkt hij</title>
+<meta property="og:title" content="Zo werkt jouw whirlpool">
+<meta property="og:description" content="Kijk wat er met pH en redox gebeurt, en wat je kunt nakijken bij een melding.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://bastiaanzwembadtechniek.github.io/whirlpool/voorbeeld.jpg">
 <meta name="description" content="Zie wat er in het water van een whirlpool gebeurt, en hoe de Aqua Easy daarop reageert.">
 <link rel="icon" href="data:,">
-<link rel="preload" as="image" type="image/webp" fetchpriority="high" href="staand.webp?e935c947" media="(max-width: 759.98px)">
-<link rel="preload" as="image" type="image/webp" fetchpriority="high" href="breed.webp?e935c947" media="(min-width: 760px)">
+<link rel="preload" as="image" type="image/webp" fetchpriority="high" href="staand.webp?de525945" media="(max-width: 759.98px)">
+<link rel="preload" as="image" type="image/webp" fetchpriority="high" href="breed.webp?de525945" media="(min-width: 760px)">
 <style>
 :root{--inkt:#10303b;--zacht:#4c666f;--vlak:#e4eded;--kaart:#fbfdfd;--lijn:#c3d2d4;--kast:#1c63a8;--donker:#0d3340;--accent:#0f6f82;--goed:#17694a;--let:#8a5200;--fout:#ab2a20}
 *{box-sizing:border-box}
@@ -140,15 +144,26 @@ section[data-vouw]{padding-block:8px!important}section[data-vouw]:has(.vouw[open
 .drukleg{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:.9rem}.drukleg i{width:22px;height:9px;border-radius:3px;background:#7a4b9c}.drukleg i:nth-of-type(2){background:#4f96d3}.drukleg i:nth-of-type(3){background:#0a2f66}.drukleg span{margin-right:8px}
 .meldingen{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0 14px}.meldingen button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:68px;padding:10px 14px;border:2px solid var(--accent);border-radius:12px;background:#fff;color:var(--inkt);text-align:left}.meldingen b{font-size:1.35rem;line-height:1.2}.meldingen small{font-size:.88rem}.meldingen [aria-expanded=true]{background:var(--accent);color:#fff}
 #melding{background:#fff;border-radius:14px;padding:16px;margin-bottom:20px}#melding .mk{margin:0 0 8px;font-size:1.15rem}#melding .punt{padding:0}@media(min-width:760px){.meldingen{grid-template-columns:repeat(4,1fr)}}
+[data-niveau="1"] .snelh{display:none}.nivtekst{width:100%;margin:-2px 0 0;font-size:.92rem;color:#cfe3e8}.niveau [hidden]{display:none}
+.acties h2{grid-column:1/-1;margin:4px 0 0;font-size:1.1rem}.acties h2 small{display:block;font-weight:400;font-size:.92rem;margin-top:2px}
+.snelkijk ol{margin:8px 0 0;padding-left:1.4em}.snelkijk li{margin:5px 0}.punt .zelf{background:#fff4d9;border-radius:10px;padding:10px 12px}
+.woordvak summary{cursor:pointer;min-height:44px;display:flex;align-items:center;justify-content:space-between;list-style:none}.woordvak summary::-webkit-details-marker{display:none}.woordvak summary h2{margin:0}.woordvak summary::after{content:"+";font-size:1.6rem;line-height:1;color:var(--accent)}.woordvak[open] summary::after{content:"\2212"}#woorden dt{font-weight:650;margin-top:10px}#woorden dd{margin:2px 0 0}
+[data-niveau="1"] .ring svg{width:66px;height:66px}[data-niveau="1"] .ring dd{height:66px;font-size:1.3rem}
+.acties h2{order:-5}
+.snelkijk ol{list-style:decimal}#woorden dd{font-size:1rem;font-weight:400;white-space:normal;line-height:1.45}#woorden dt{font-size:1rem}
+#ph-temp{margin-top:10px;color:var(--zacht);font-size:.95rem}.ring.temp dt{justify-content:center}.ring.temp #w-temp{color:#e8e8e8}
+@media(max-width:759px){.meters{grid-template-columns:1.2fr 1fr}[data-niveau="2"] .groep,[data-niveau="3"] .groep{padding-inline:8px}[data-niveau="2"] .kast dl,[data-niveau="3"] .kast dl{gap:4px}[data-niveau="2"] .water dl,[data-niveau="3"] .water dl{gap:5px}[data-niveau="2"] .water dd,[data-niveau="3"] .water dd{font-size:1.08rem}}
+.ring.temp dd{position:static}.ring.temp{align-content:start}[data-niveau="1"] .ring.temp .oordeel{white-space:nowrap}
+@media(max-width:380px){[data-niveau="2"] .water dd,[data-niveau="3"] .water dd{font-size:.98rem}.water dd small{font-size:.66rem}}
 </style>
 </head>
 <body data-scherm="start" data-niveau="1">
 <div class="scherm" id="scherm-start" tabindex="-1">
   <div class="held">
-    <canvas id="beeld3d" width="900" height="1200" role="img" aria-label="Installatie van de whirlpool in 3D: Aqua Easy, doseerpompen voor chloor en zuur, kranen, filter, Zeliapod, warmtewisselaar en EELS 2006"></canvas>
+    <canvas id="beeld3d" width="900" height="1200" role="img" aria-label="Installatie van de whirlpool in 3D: Aqua Easy, doseerpompen voor chloor en zuur, kranen, filter, meetpotje, warmtewisselaar en automatische bijvulling"></canvas>
     <div class="heldtekst">
       <h1>Zo werkt jouw whirlpool</h1>
-      <p>Bekijk de installatie, en zie wat er met pH en redox gebeurt als er iets verandert.</p>
+      <p>Probeer uit wat er met pH en redox gebeurt. Je verandert hier niets aan je echte whirlpool.</p>
       <div class="wegen"><a class="weg hoofd" href="#simulator">Start de simulator</a><a class="weg" href="#hulp">Twijfels over redox of pH?<small>Of een melding: FL1, FL2, TNK of AL3</small></a></div>
     </div>
     <label class="draai"><span>Draai de installatie</span><input type="range" id="draai" min="0" max="28" step="any" value="14"></label>
@@ -169,10 +184,13 @@ section[data-vouw]{padding-block:8px!important}section[data-vouw]:has(.vouw[open
   <header class="kop"><h1>Twijfels over redox of pH?</h1><nav><a href="#start">Installatie</a><a href="#simulator">Simulator</a></nav></header>
   <div class="hulpvak">
     <p class="inleiding">Klik aan wat je ziet. Zijn pH en redox allebei niet goed? Begin dan bij de pH, want een te hoge pH houdt ook de redox laag.</p>
+    <section class="snelkijk"><h2>Begin met kijken</h2><p>Dit duurt twee minuten, en je hoeft niets aan te raken.</p>
+      <ol><li>Staat er een melding op de kast of in Vistapool?</li><li>Draait de filterpomp?</li><li>Staat het water in de whirlpool hoog genoeg?</li><li>Zit er nog genoeg in het chloorvat en het zuurvat?</li><li>Zie je ergens iets lekken? Blijf er dan vanaf en neem contact op.</li></ol></section>
     <div id="punten"></div>
     <section class="direct"><h2>Neem meteen contact op bij</h2>
       <ul><li>een lekkage van chloor of zuur</li><li>een sterke chloorlucht in de technische ruimte</li><li>chloor en zuur die bij elkaar zijn gekomen</li></ul>
       <p>Blijf dan uit de ruimte en zet als dat veilig kan de deur open. Bel 112 als iemand benauwd wordt.</p></section>
+    <section><details class="woordvak"><summary><h2>Wat is wat?</h2></summary><dl id="woorden"></dl></details></section>
     <section><h2>Storingsafspraak maken</h2><p><b id="contact"></b></p>
       <p>Dit helpt ons om meteen het goede mee te nemen:</p>
       <ul><li>een schermafbeelding van Vistapool, met de melding erop</li><li>de productiedatum van het chloorvat</li><li>een foto van de doseerpomp en het injectieventiel waar het om gaat</li><li>wat je al hebt nagekeken</li></ul></section>
@@ -183,7 +201,8 @@ section[data-vouw]{padding-block:8px!important}section[data-vouw]:has(.vouw[open
 <div class="scherm" id="scherm-simulator" tabindex="-1" hidden>
 <header class="kop">
   <h1>Whirlpool Simulator</h1><nav><a href="#start">Installatie</a><a href="#hulp">Twijfels over redox of pH?</a></nav>
-  <div class="niveau" role="group" aria-label="Hoeveel wil je zien?"><button type="button" data-niv="1">Simpel</button><button type="button" data-niv="2">Geavanceerd</button><button type="button" data-niv="3">Expert</button></div>
+  <div class="niveau" role="group" aria-label="Hoeveel wil je zien?"><button type="button" data-niv="1">Simpel</button><button type="button" data-niv="2">Geavanceerd</button><button type="button" data-niv="3" hidden>Expert</button></div>
+  <p class="nivtekst" id="niv-tekst"></p>
   <div class="tijd">
     <span id="klok"></span>
     <div class="snel" data-vanaf="2" role="group" aria-label="Snelheid van de tijd">
@@ -197,7 +216,7 @@ section[data-vouw]{padding-block:8px!important}section[data-vouw]:has(.vouw[open
 
 <section class="meters" aria-label="Meetwaarden">
   <div class="groep kast"><h2>Aqua Easy, als in Vistapool</h2><dl>
-    <div class="ring"><dt>pH <span id="z-ph"></span></dt><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="28" class="baan"/><circle cx="32" cy="32" r="28" class="boog" id="b-ph" pathLength="100"/></svg><dd id="v-mph"></dd><span class="oordeel" id="w-ph"></span></div><div class="ring"><dt>rX <span id="z-mv"></span></dt><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="28" class="baan"/><circle cx="32" cy="32" r="28" class="boog" id="b-mv" pathLength="100"/></svg><dd id="v-mv"></dd><span class="oordeel" id="w-mv"></span></div></dl></div>
+    <div class="ring"><dt>pH <span id="z-ph"></span></dt><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="28" class="baan"/><circle cx="32" cy="32" r="28" class="boog" id="b-ph" pathLength="100"/></svg><dd id="v-mph"></dd><span class="oordeel" id="w-ph"></span></div><div class="ring"><dt>rX <span id="z-mv"></span></dt><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="28" class="baan"/><circle cx="32" cy="32" r="28" class="boog" id="b-mv" pathLength="100"/></svg><dd id="v-mv"></dd><span class="oordeel" id="w-mv"></span></div><div class="ring temp"><dt>Water</dt><dd id="v-temp"></dd><span class="oordeel" id="w-temp"></span></div></dl></div>
   <div class="groep water" data-vanaf="2"><h2>Niet op de kast: berekend</h2><dl>
     <div><dt>pH</dt><dd id="v-ph"></dd></div><div><dt>Chloor</dt><dd id="v-cl"></dd></div><div><dt>TA</dt><dd id="v-ta"></dd></div></dl></div>
 </section>
@@ -211,20 +230,22 @@ section[data-vouw]{padding-block:8px!important}section[data-vouw]:has(.vouw[open
       <div id="u-tekst"></div>
     </section>
 
-    <section class="acties" style="order:2" aria-label="Handelingen">
+    <section class="acties" style="order:2" aria-label="Uitproberen">
+      <h2 class="breed">Probeer het uit <small>Alleen op dit scherm, er gebeurt niets in het echt.</small></h2>
       <button type="button" data-actie="ta"><b>TA+ toevoegen</b><small id="ta-klein"></small></button>
       <button type="button" id="ph-pauze" class="hulp" data-vanaf="2"></button>
       <button type="button" data-actie="spoel" data-vanaf="2"><b>Extra terugspoelen</b><small id="spoel-klein"></small></button>
       <button type="button" data-actie="kraan" data-vanaf="2"><b>Vers kraanwater bijvullen</b><small id="kraan-klein"></small></button>
-      <button type="button" data-actie="baders"><b>Baders toevoegen</b><small>2 personen, half uur bubbels</small></button>
+      <button type="button" data-actie="baders"><b>Mensen in de whirlpool</b><small>2 personen, half uur bubbels</small></button>
       <button type="button" class="dun" id="zes">6 uur vooruit</button>
       <button type="button" class="dun" id="dag">1 dag vooruit</button>
-      <button type="button" class="dun breed" id="reset">Reset naar startwaarde</button>
+      <button type="button" class="dun breed" id="reset">Opnieuw beginnen</button>
+      <button type="button" class="dun breed" id="eigen-in">Mijn eigen pH en redox invullen</button>
     </section>
 
     <section style="order:4" data-vanaf="3" data-vouw>
       <h2>Het een leidt tot het ander</h2>
-      <p class="noot onder">De Aqua Easy meet alleen pH en redox, met de elektroden in de Zeliapod. De alkaliteit is op de kast niet te zien. Meten kan met een teststrip of een watertest.</p>
+      <p class="noot onder">De Aqua Easy meet alleen pH en redox, met de sensoren in het meetpotje. De alkaliteit is op de kast niet te zien. Meten kan met een teststrip of een watertest.</p>
       <ol class="keten" id="keten"></ol>
     </section>
 
@@ -245,7 +266,7 @@ section[data-vouw]{padding-block:8px!important}section[data-vouw]:has(.vouw[open
 
     <section style="order:3" id="eigen" data-vanaf="2">
       <h2>Zet hem zoals jouw installatie</h2>
-      <h3>Wat staat er op de kast of in Vistapool?</h3><div id="i-nu"></div><div id="i-set"></div>
+      <h3>Wat lees je op jouw kast of in Vistapool?</h3><div id="i-nu"></div><div id="i-set"></div><p class="klein" id="ph-temp"></p>
       <h3 id="l-pomp">Snelheid van de filterpomp</h3>
       <div class="keus" role="group" aria-labelledby="l-pomp"><button type="button" data-pomp="1">1</button><button type="button" data-pomp="2">2</button><button type="button" data-pomp="3">3</button></div>
       <div id="i-rpm"></div>
@@ -268,8 +289,8 @@ section[data-vouw]{padding-block:8px!important}section[data-vouw]:has(.vouw[open
       <div class="keus" role="group" aria-label="Welke doseerpomp"><button type="button" data-lijn="Cl">Chloor</button><button type="button" data-lijn="Zuur">Zuur</button></div>
       <div id="detail"></div>
       <p id="d-tekst" aria-live="polite"></p>
-      <label class="schuif"><input type="checkbox" id="d-wiel"><span>Deze pomp heeft een handmatig snelheidswieltje</span></label>
-      <div class="regel" id="d-stand"><label for="d-draai">Stand van het wieltje</label><output for="d-draai" id="d-uit"></output><input type="range" id="d-draai" min="1" max="10" step="1"></div>
+      <label class="schuif"><input type="checkbox" id="d-wiel"><span>De snelheid is met de hand in te stellen (wieltje op de pomp)</span></label>
+      <div class="regel" id="d-stand"><label for="d-draai">Snelheid van de doseerpomp</label><output for="d-draai" id="d-uit"></output><input type="range" id="d-draai" min="1" max="10" step="1"></div>
       <div data-vanaf="3"><h3 id="l-maat">Dikte van de wringslang</h3>
       <div class="keus" role="group" aria-labelledby="l-maat" data-deel="maat"><button type="button">Dun</button><button type="button">Middel</button><button type="button">Dik</button></div>
       <p class="noot" id="d-ml"></p>
@@ -310,7 +331,7 @@ section[data-vouw]{padding-block:8px!important}section[data-vouw]:has(.vouw[open
 <aside class="beta"><b>Dit is een bètatest</b>
 <p>Deze pagina is gemaakt door Bastiaan, als proef. We willen weten of een hulpmiddel als dit kan helpen bij een storing in de waterkwaliteit of de meting.</p>
 <p>De uitkomsten zijn schattingen en vervangen geen watermeting of advies van een monteur. Er kunnen geen rechten aan worden ontleend. Waterstijl en de maker zijn niet aansprakelijk voor schade of problemen door het gebruik van deze pagina. Twijfel je? Neem dan eerst contact op.</p></aside>
-<script>window.VERSIE='?e935c947';window.DELEN=['alles'];window.BUNDEL={"staand": ["staand.bin?e935c947", [40740, 41638, 42100, 42726, 42998, 43768, 44170, 44238, 44834, 45774, 46604, 46678, 46858, 47614, 47670, 47872, 48252, 48564, 48756, 50098, 50400, 49668, 49896, 50186, 50608, 50504, 51568, 51778, 51438]], "breed": ["breed.bin?e935c947", [50256, 51090, 50952, 51730, 52928, 53700, 53286, 54018, 54726, 55968, 56974, 57670, 58256, 58720, 59358, 60974, 61586, 61126, 61144, 61772, 61716, 61348, 61762, 61402, 61560, 61858, 61718, 61968, 62282]]};window.BEELDEN=s=>s+'.webp?e935c947';</script>
+<script>window.VERSIE='?de525945';window.DELEN=['alles'];window.BUNDEL={"staand": ["staand.bin?de525945", [40740, 41638, 42100, 42726, 42998, 43768, 44170, 44238, 44834, 45774, 46604, 46678, 46858, 47614, 47670, 47872, 48252, 48564, 48756, 50098, 50400, 49668, 49896, 50186, 50608, 50504, 51568, 51778, 51438]], "breed": ["breed.bin?de525945", [50256, 51090, 50952, 51730, 52928, 53700, 53286, 54018, 54726, 55968, 56974, 57670, 58256, 58720, 59358, 60974, 61586, 61126, 61144, 61772, 61716, 61348, 61762, 61402, 61560, 61858, 61718, 61968, 62282]]};window.BEELDEN=s=>s+'.webp?de525945';</script>
 <script>
 /* Landingspagina: draaibaar 3D-beeld en wisselen tussen start, simulator en hulp. */
 (function () {

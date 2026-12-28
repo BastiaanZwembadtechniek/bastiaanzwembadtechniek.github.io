@@ -15,6 +15,7 @@
     filterUren: 24,     // 24 = continu
     snelheid: 2, rpm: [1400, 2100, 2900], // filterpomp: gekozen snelheid (1, 2 of 3) en de toerentallen. Aangenomen, nog niet van de pomp afgelezen
     tempSet: 39,        // °C, watertemperatuur uit Vistapool
+    startT: null,       // °C, watertemperatuur bij het begin; null = gelijk aan tempSet
     vatDatum: '2026-06', // productiemaand van het chloorvat, null = vers
     vatTemp: 20,        // °C waarbij het vat staat
     wisselaar: true,
@@ -107,7 +108,7 @@
     w.t = 8 * 60; w.zaad = 7;
     w.cl = s.startCl; w.ph = s.startPh;
     w.alk = s.startTA / 50; w.dic = dicBij(w.ph, w.alk, w.cl / CLMM);
-    w.T = s.tempSet; w.niveau = 100;
+    w.T = s.startT ?? s.tempSet; w.niveau = 100;
     w.wachtCl = 0; w.wachtZuur = 0; w.wachtTA = 0; // onderweg, nog niet verdeeld
     w.afwijking = s.startRedox == null ? 0 : s.startRedox - redoxVan(w.cl, w.ph);
     w.ruisPh = 0; w.ruisMv = 0;
@@ -123,6 +124,10 @@
 
   function rnd(w) { w.zaad = (w.zaad * 16807) % 2147483647; return w.zaad / 2147483647; }
   const ta = w => w.alk * 50;
+  // In warm water slaat kalk eerder neer. De pH waarbij dat begint is pK2 - pKs + een deel dat niet van de temperatuur afhangt.
+  // pK2 en pKs (calciet) volgens Plummer en Busenberg, 1982. Uitkomst: de pH die bij T even kalkgevoelig is als ph bij 25 °C.
+  const pHs = T => { const K = T + 273.15, L = Math.log10(K); return (107.8871 + 0.03252849 * K - 5151.79 / K - 38.92561 * L + 563713.9 / (K * K)) - (171.9065 + 0.077993 * K - 2839.319 / K - 71.595 * L); };
+  const phDoelBij = (ph, T) => ph + pHs(T) - pHs(25);
   function filterAan(w) {
     if (w.spoel > 0) return false;
     const u = (w.t / 60) % 24, uur = w.s.filterUren;
@@ -300,7 +305,7 @@
     };
   }
 
-  window.Whirlpool = { KLANT, A, nieuw, zetStart, vooruit, acties, kijk, redoxVan, phVan, dicBij, taGram, clPerMin, filterAan, krachtNa, vatDagen, kracht, mlCl, mlZuur, toeren, chloorUit, stroming, drukken };
+  window.Whirlpool = { KLANT, A, nieuw, zetStart, vooruit, acties, kijk, redoxVan, phVan, dicBij, taGram, clPerMin, filterAan, krachtNa, vatDagen, kracht, mlCl, mlZuur, toeren, chloorUit, stroming, drukken, phDoelBij };
 })();
 
 /* Alle uitlegteksten. Krijgt de samenvatting uit het model (Whirlpool.kijk) en de instellingen. */
@@ -311,8 +316,8 @@
   const pct = x => Math.max(1, Math.round(x * 100)) + '%';
   const oorzaak = (sl, inj) => [sl ? (sl > 1 ? 'De wringslang is plat.' : 'De wringslang is versleten.') : '', inj ? (inj > 1 ? 'De tip van het injectieventiel is verstopt.' : 'De tip van het injectieventiel begint te verkalken.') : ''].filter(Boolean).join(' ');
 
-  const metWiel = s => s.wielCl ? `Korte pulsen, met het wieltje op ${s.wiel}.` : 'Korte pulsen op vol vermogen. Deze pomp heeft geen wieltje.';
-  const rustiger = s => s.wielCl ? 'Met het wieltje op een lagere stand komt er per seconde minder chloor bij.' : 'Deze pomp heeft geen wieltje. Een dunnere wringslang geeft per seconde minder chloor.';
+  const metWiel = s => s.wielCl ? `Korte pulsen, op snelheid ${s.wiel} van 10.` : 'Korte pulsen op vol vermogen. De snelheid van deze pomp staat vast.';
+  const rustiger = s => s.wielCl ? 'Op een lagere snelheid komt er per seconde minder chloor bij.' : 'De snelheid van deze pomp staat vast. Een dunnere wringslang geeft per seconde minder chloor.';
 
   // De keten: alkaliteit -> pH -> redox -> chloorpomp. st = goed | let | fout
   function keten(k, s) {
@@ -322,14 +327,14 @@
       : k.ta <= 150 ? ['goed', 'Goed', 'Genoeg buffer. De pH blijft op zijn plek.']
       : ['let', 'Hoog', 'De pH ligt nu juist erg vast. Er is veel zuur nodig om hem te laten zakken.'];
     const af = k.mPh - s.phSet, piek = k.mengt && k.piek > 0.2, zwak = k.ta < 80, springt = zwak && k.phBreed > 0.2;
-    const ph = piek ? ['fout', 'Meet te hoog', 'De elektrode voelt TA+ die nog niet vermengd is. In de rest van het water is de pH veel lager.']
+    const ph = piek ? ['fout', 'Meet te hoog', 'De sensor voelt TA+ die nog niet vermengd is. In de rest van het water is de pH veel lager.']
       : springt ? ['fout', 'Stuitert', 'De meting schiet heen en weer, terwijl de zuurpomp blijft bijsturen.']
       : af > 0.2 ? ['let', 'Te hoog', 'Chloor werkt nu minder goed, en de redox valt lager uit.']
       : af < -0.2 ? ['let', 'Te laag', 'De kast kan alleen zuur doseren. De pH moet dus vanzelf weer omhoog.']
       : zwak ? ['let', 'Niet stabiel', 'Hij klopt nu toevallig. Bij de volgende dosering verspringt hij weer.']
       : ['goed', 'Rustig', 'De pH zit dicht bij de instelling.'];
     const v = k.mRedox - k.hoort;
-    const mv = Math.abs(k.afwijking) > 30 ? ['fout', 'Sensor wijkt af', `De kast wijst ongeveer ${g(Math.round(Math.abs(k.afwijking) / 5) * 5)} mV te ${k.afwijking < 0 ? 'laag' : 'hoog'} aan. Laat de elektrode nakijken.`]
+    const mv = Math.abs(k.afwijking) > 30 ? ['fout', 'Sensor wijkt af', `De kast wijst ongeveer ${g(Math.round(Math.abs(k.afwijking) / 5) * 5)} mV te ${k.afwijking < 0 ? 'laag' : 'hoog'} aan. Laat de sensor nakijken.`]
       : zwak && k.mvBreed > 35 ? ['fout', 'Springt mee', 'De redox beweegt mee met de pH, ook als er evenveel chloor in zit.']
       : v < -25 ? ['let', 'Lijkt te laag', 'De hoge pH drukt de redox. De kast denkt dat er te weinig chloor is.']
       : v > 25 ? ['let', 'Lijkt te hoog', 'De lage pH tilt de redox op. De kast denkt dat er genoeg chloor is.']
@@ -352,8 +357,8 @@
   // Kranen die verkeerd staan gaan voor al het andere
   function kraanfout(k) {
     if (k.spoelt) return null;
-    if (k.dicht) return { kop: 'FL1: er kan geen water stromen', t: ['Er staat een kraan dicht waar al het water doorheen moet. De pomp draait nu tegen een dichte leiding en kan beschadigen.', 'Zet de filterpomp uit, open eerst de kraan en zet hem dan weer aan.'] };
-    if (k.fl1) return { kop: 'De kast geeft FL1: te weinig stroming', t: ['Er stroomt te weinig water langs de elektroden in de Zeliapod. De kast kan niet goed meten en stopt met doseren.', 'Zet de kranen van de Zeliapod open, en laat de filterpomp genoeg toeren maken.'] };
+    if (k.dicht) return { kop: 'FL1: er kan geen water stromen', t: ['Er staat een kraan dicht waar al het water doorheen moet. De pomp draait nu tegen een dichte leiding en kan beschadigen.', 'Tik in de tekening op de dichte kraan om hem te openen. In het echt gaat eerst de filterpomp uit. Twijfel je over een kraan? Laat hem dan staan en neem contact op.'] };
+    if (k.fl1) return { kop: 'De kast geeft FL1: te weinig stroming', t: ['Er stroomt te weinig water langs de sensoren in het meetpotje. De kast kan niet goed meten en stopt met doseren.', 'Tik in de tekening de kranen van het meetpotje open, of zet de filterpomp op een hogere snelheid.'] };
     return null;
   }
   const weinigStroom = k => k.flow && k.debiet < 0.55 ? `Er stroomt maar ongeveer ${pct(k.debiet)} van het gewone water rond. Doseren, meten en mengen gaan daardoor trager.` : '';
@@ -368,29 +373,29 @@
     const u = (kop, ...t) => ({ kop, t });
     if (k.spoelt) return u('Het filter wordt teruggespoeld', 'Vuil uit het filter gaat met water naar het riool. Het waterniveau zakt.', 'De doseerpompen staan stil zolang er geen water langs de sensoren stroomt.');
     if (k.mengt && k.flow) {
-      if (k.phPauze) return u('De TA+ verdeelt zich, de zuurpomp houdt zich in', `De elektrode in de Zeliapod ziet tijdelijk een te hoge pH. De pH-instelling staat op ${g(s.phSet, 1)}, dus de kast doseert nu weinig of geen zuur.`, 'Zo blijft de alkaliteit die net is toegevoegd in het water.', 'Laat het water eerst 5 tot 8 uur rondgaan. Zet de pH-instelling daarna terug, het liefst in kleine stappen.');
-      if (k.piek > 0.2) return u('De kast ziet een te hoge pH en doseert te veel zuur', `De TA+ is nog niet vermengd en stroomt langs de elektrode in de Zeliapod. Die meet ${g(k.mPh, 1)}, terwijl de pH in het water gemiddeld ${g(k.ph, 1)} is.`, 'De zuurpomp doseert daar meteen op. Dat zuur breekt een deel van de nieuwe alkaliteit weer af.', 'Beter: vóór het toevoegen de pH-instelling tijdelijk op 8 zetten, en de TA+ in kleine beetjes over het water verdelen.');
+      if (k.phPauze) return u('De TA+ verdeelt zich, de zuurpomp houdt zich in', `De sensor in het meetpotje ziet tijdelijk een te hoge pH. De pH-instelling staat op ${g(s.phSet, 1)}, dus de kast doseert nu weinig of geen zuur.`, 'Zo blijft de alkaliteit die net is toegevoegd in het water.', 'Laat het water eerst 5 tot 8 uur rondgaan. Zet de pH-instelling daarna terug, het liefst in kleine stappen.');
+      if (k.piek > 0.2) return u('De kast ziet een te hoge pH en doseert te veel zuur', `De TA+ is nog niet vermengd en stroomt langs de sensor in het meetpotje. Die meet ${g(k.mPh, 1)}, terwijl de pH in het water gemiddeld ${g(k.ph, 1)} is.`, 'De zuurpomp doseert daar meteen op. Dat zuur breekt een deel van de nieuwe alkaliteit weer af.', 'Beter: vóór het toevoegen de pH-instelling tijdelijk op 8 zetten, en de TA+ in kleine beetjes over het water verdelen. Vraag ons eerst hoe dat op jouw kast moet.');
       return u('De TA+ verdeelt zich door het water', 'De alkaliteit stijgt langzaam en de pH-meting komt weer tot rust.');
     }
     if (k.phPauze) return u('De pH-instelling staat tijdelijk hoog', 'De zuurpomp doseert daardoor pas bij een hoge pH. Dat is handig zolang de TA+ zich verdeelt, want dan breekt het zuur de alkaliteit niet af.', 'Zet de instelling 5 tot 8 uur na het toevoegen weer terug. Bij een hoge pH werkt chloor minder goed.');
-    if (k.vult) return u('De EELS 2006 vult vers kraanwater bij', `Het niveau was te laag. Vers water heeft een TA van ongeveer ${g(s.kraanTA)} en ${k.ta < s.kraanTA ? 'trekt de alkaliteit dus iets omhoog' : 'verandert de alkaliteit nu weinig of verlaagt hem'}.`, 'Het water wordt ook wat kouder en het chloor wordt verdund. De Aqua Easy stuurt daarna bij.');
+    if (k.vult) return u('De automatische bijvulling vult vers kraanwater bij', `Het niveau was te laag. Vers water heeft een TA van ongeveer ${g(s.kraanTA)} en ${k.ta < s.kraanTA ? 'trekt de alkaliteit dus iets omhoog' : 'verandert de alkaliteit nu weinig of verlaagt hem'}.`, 'Het water wordt ook wat kouder en het chloor wordt verdund. De Aqua Easy stuurt daarna bij.');
     if (!k.flow) return u('De filtratie staat uit', 'Er stroomt geen water langs de sensoren. De kast laat de laatste meting zien en doseert niet.', 'Ondertussen wordt er wel chloor verbruikt. In een warme whirlpool gaat dat snel.');
-    if (k.doorCl < 0.9 && k.mRedox < s.redoxSet - 12) return u(s.slangCl > 1 || s.injCl > 1 ? 'De chloorpomp draait, maar de redox loopt niet op' : 'De redox loopt maar langzaam op', `${oorzaak(s.slangCl, s.injCl)} Er komt nog ongeveer ${pct(k.doorCl)} van het chloor in het water.`, 'De kast merkt dat niet. Die ziet alleen een lage redox en laat de pomp steeds weer draaien. Een echte kast kan dan de melding AL3 geven: niet op tijd op waarde.', 'Harder zetten van het wieltje lost de oorzaak niet op. Laat de wringslang en het injectieventiel nakijken.');
+    if (k.doorCl < 0.9 && k.mRedox < s.redoxSet - 12) return u(s.slangCl > 1 || s.injCl > 1 ? 'De chloorpomp draait, maar de redox loopt niet op' : 'De redox loopt maar langzaam op', `${oorzaak(s.slangCl, s.injCl)} Er komt nog ongeveer ${pct(k.doorCl)} van het chloor in het water.`, 'De kast merkt dat niet. Die ziet alleen een lage redox en laat de pomp steeds weer draaien. Een echte kast kan dan de melding AL3 geven: niet op tijd op waarde.', 'Een hogere pompsnelheid lost de oorzaak niet op. Laat de wringslang en het injectieventiel nakijken.');
     if (k.doorZuur < 0.9 && k.mPh > s.phSet + 0.12) return u('De zuurpomp draait, maar de pH zakt slecht', `${oorzaak(s.slangZuur, s.injZuur)} Er komt nog ongeveer ${pct(k.doorZuur)} van het zuur in het water.`, 'De pH blijft daardoor te hoog. Dat drukt ook de redox, dus de chloorpomp gaat meer doseren.', 'Laat de wringslang en het injectieventiel van het zuur nakijken.');
-    if (k.eels === 'hoog') return u('Het waterniveau is hoog', 'Er is met de hand bijgevuld. De EELS 2006 ziet genoeg water en houdt de klep dicht. Het teveel loopt langzaam weg.', `Het verse water verandert de alkaliteit in de richting van ${g(s.kraanTA)} ppm.`);
-    if (k.bubbels) return u(`${k.baders} baders en bubbels`, 'Zweet, huidvet en crème verbruiken chloor. In zo weinig water zakken chloor en redox daardoor snel.', 'De bubbels blazen koolzuur uit het water. Daardoor stijgt de pH en is er meer zuur nodig.' + (k.ta < 80 ? ' Bij deze lage TA gaat dat met sprongen.' : ''));
-    if (k.ta >= 80 && Math.abs(k.afwijking) > 30) return u('De redoxmeting klopt niet', `De kast wijst ongeveer ${g(Math.round(Math.abs(k.afwijking) / 5) * 5)} mV te ${k.afwijking < 0 ? 'laag aan. Daardoor doseert hij te veel chloor' : 'hoog aan. Daardoor doseert hij te weinig chloor'}.`, 'De alkaliteit is hier niet de oorzaak. Laat de elektrode schoonmaken en nakijken voordat er aan de instelling gedraaid wordt.');
+    if (k.eels === 'hoog') return u('Het waterniveau is hoog', 'Er is met de hand bijgevuld. De automatische bijvulling ziet genoeg water en houdt de klep dicht. Het teveel loopt langzaam weg.', `Het verse water verandert de alkaliteit in de richting van ${g(s.kraanTA)} ppm.`);
+    if (k.bubbels) return u(`${k.baders} mensen en bubbels`, 'Zweet, huidvet en crème verbruiken chloor. In zo weinig water zakken chloor en redox daardoor snel.', 'De bubbels blazen koolzuur uit het water. Daardoor stijgt de pH en is er meer zuur nodig.' + (k.ta < 80 ? ' Bij deze lage TA gaat dat met sprongen.' : ''));
+    if (k.ta >= 80 && Math.abs(k.afwijking) > 30) return u('De redoxmeting klopt niet', `De kast wijst ongeveer ${g(Math.round(Math.abs(k.afwijking) / 5) * 5)} mV te ${k.afwijking < 0 ? 'laag aan. Daardoor doseert hij te veel chloor' : 'hoog aan. Daardoor doseert hij te weinig chloor'}.`, 'De alkaliteit is hier niet de oorzaak. Laat de sensor schoonmaken en nakijken voordat er aan de instelling gedraaid wordt.');
     if (k.ta < 80) {
       const v = k.mRedox - k.hoort, basis = k.ta < 60 ? 'De alkaliteit is te laag. Er is bijna niets dat de pH op zijn plek houdt.' : 'De alkaliteit is aan de lage kant. De pH is snel uit balans.';
-      if (k.mPh > s.phSet + 0.12) return u('De pH schiet omhoog door de lage alkaliteit', basis, `Een hoge pH drukt de redox${v < -15 ? `: de kast ziet nu ongeveer ${g(Math.round(-v / 5) * 5)} mV minder dan bij pH ${g(k.refPh, 1)}` : ''}. De chloorpomp doseert dan sneller te veel, en de zuurpomp probeert de pH terug te halen.`, 'Oplossing: de alkaliteit in kleine stappen verhogen. Zet de pH-instelling daarbij tijdelijk op 8, anders gaat de zuurpomp er direct tegenin.');
-      if (k.mPh < s.phSet - 0.06) return u('Het zuur is doorgeschoten', basis + ' Een kleine puls zuur duwt de pH dan te ver omlaag.', 'Een lage pH laat de redox hoger lijken. De chloorpomp wacht te lang, terwijl het vrije chloor intussen zakt.', ...(s.maatZuur === 2 && !s.wielZuur ? ['In de zuurpomp zit de dikste wringslang, zonder snelheidswieltje. Elke puls geeft daardoor veel zuur voor zo weinig water.'] : []), 'Met TA+ erbij heeft dezelfde puls zuur veel minder effect.');
-      return u('Het lijkt goed, maar het is niet stabiel', basis, 'De waarden op de kast zijn nu bijna goed. Bij de volgende dosering of de volgende baders springen ze weer weg.', 'De kast laat niet zien dat de alkaliteit te laag is. Alleen het springen van pH en redox verraadt het.');
+      if (k.mPh > s.phSet + 0.12) return u('De pH schiet omhoog door de lage alkaliteit', basis, `Een hoge pH drukt de redox${v < -15 ? `: de kast ziet nu ongeveer ${g(Math.round(-v / 5) * 5)} mV minder dan bij pH ${g(k.refPh, 1)}` : ''}. De chloorpomp doseert dan sneller te veel, en de zuurpomp probeert de pH terug te halen.`, 'Oplossing: de alkaliteit in kleine stappen verhogen. Zet de pH-instelling daarbij tijdelijk op 8, anders gaat de zuurpomp er direct tegenin. Meet eerst de alkaliteit en overleg met ons.');
+      if (k.mPh < s.phSet - 0.06) return u('Het zuur is doorgeschoten', basis + ' Een kleine puls zuur duwt de pH dan te ver omlaag.', 'Een lage pH laat de redox hoger lijken. De chloorpomp wacht te lang, terwijl het vrije chloor intussen zakt.', ...(s.maatZuur === 2 && !s.wielZuur ? ['In de zuurpomp zit de dikste wringslang, en de snelheid staat vast. Elke puls geeft daardoor veel zuur voor zo weinig water.'] : []), 'Met TA+ erbij heeft dezelfde puls zuur veel minder effect.');
+      return u('Het lijkt goed, maar het is niet stabiel', basis, 'De waarden op de kast zijn nu bijna goed. Bij de volgende dosering of als er weer iemand in gaat, springen ze weer weg.', 'De kast laat niet zien dat de alkaliteit te laag is. Alleen het springen van pH en redox verraadt het.');
     }
     if (k.warmt && s.tempSet - k.T > 1.5) return u('Het water wordt opgewarmd', 'Het water loopt door de warmtewisselaar en komt langzaam op temperatuur.', 'Hoe warmer het water, hoe sneller het chloor verbruikt is.');
     if (k.cl > 3) return u('Er zit veel chloor in het water', 'De chloorpomp is doorgeschoten of het water is zo gestart. De kast wacht nu tot het chloor vanzelf zakt.', rustiger(s));
     if (k.mPh > s.phSet + 0.2) return u('De pH is te hoog', 'De Aqua Easy laat de zuurpomp in korte pulsen draaien. De pH zakt nu gelijkmatig, want er is genoeg buffer.', 'Zuur verbruikt ook alkaliteit. Daarom zakt de TA langzaam mee.');
     if (k.mPh < s.phSet - 0.2) return u('De pH is lager dan de instelling', 'De kast kan de pH niet verhogen, want er is alleen zuur aangesloten. De zuurpomp blijft uit.', 'De pH stijgt vanzelf doordat er koolzuur uit het warme water ontsnapt. Bubbels versnellen dat.');
-    if (k.mRedox < s.redoxSet - (k.cl < 0.5 ? 12 : 40)) return u('Er is te weinig werkzaam chloor', `De redox ligt onder de instelling van ${g(s.redoxSet)} mV. De chloorpomp doseert.`, !s.wielCl ? 'Deze pomp heeft geen wieltje en draait altijd op vol vermogen. De kast bepaalt alleen hoe lang.' : s.wiel <= 2 ? 'Het wieltje staat laag, dus het duurt lang. Op een echte kast kan dan de melding AL3 komen: niet op tijd op waarde.' : s.wiel >= 8 ? 'Het wieltje staat hoog. Dat gaat snel, maar kan ook doorschieten.' : 'De kast bepaalt hoe lang de pomp draait, het wieltje hoeveel er per seconde bij komt.');
+    if (k.mRedox < s.redoxSet - (k.cl < 0.5 ? 12 : 40)) return u('Er is te weinig werkzaam chloor', `De redox ligt onder de instelling van ${g(s.redoxSet)} mV. De chloorpomp doseert.`, !s.wielCl ? 'Deze pomp draait altijd op vol vermogen. De kast bepaalt alleen hoe lang.' : s.wiel <= 2 ? 'De pomp staat op een lage snelheid, dus het duurt lang. Op een echte kast kan dan de melding AL3 komen: niet op tijd op waarde.' : s.wiel >= 8 ? 'De pomp staat op een hoge snelheid. Dat gaat snel, maar kan ook doorschieten.' : 'De kast bepaalt hoe lang de pomp draait, het wieltje hoeveel er per seconde bij komt.');
     if (k.cl < 0.5 && k.mRedox >= s.redoxSet - 12) return u('De instelling is gehaald, maar er zit weinig chloor in', `De redox-instelling is ${g(s.redoxSet)} mV. In deze berekening hoort daar maar ongeveer ${g(k.cl, 1)} ppm vrij chloor bij. Voor een warme whirlpool is dat weinig.`, 'Meet het vrije chloor met een teststrip en overleg met je installateur of de instelling hoger moet.');
     if (k.ta < 100) return u('Redelijk in balans', 'pH en redox zijn vrij rustig. De alkaliteit zakt wel langzaam, omdat elke dosis zuur er iets van verbruikt.', 'Met een beetje TA+ komt hij weer tussen 100 en 120.');
     if (k.ta > 150) return u('De alkaliteit is hoog', 'De pH springt niet, maar laat zich ook moeilijk bijsturen. Er is veel zuur nodig.', 'Nu geen TA+ meer toevoegen. De alkaliteit zakt vanzelf door het zuur.');
@@ -400,19 +405,20 @@
   function simpel(k, s) {
     const f = kraanfout(k); if (f) return f;
     const u = (kop, t, doe) => ({ kop, t: [t, doe] }), wacht = 'Je hoeft nu niets te doen.', hulp = 'Kijk bij Twijfels over redox of pH, of neem contact op.';
+    const erg = Math.abs(k.mPh - s.phSet) > 0.4 ? '' : 'iets ', ergR = s.redoxSet - k.mRedox > 100 ? '' : 'iets ';
     const hoog = k.mPh > s.phSet + 0.15, laag = k.mPh < s.phSet - 0.15, weinig = k.mRedox < s.redoxSet - 20;
     if (k.spoelt) return u('Het filter wordt schoongespoeld', 'Vuil water gaat naar het riool.', wacht);
-    if (k.vult) return u('Er komt vers water bij', 'Het water stond te laag. De EELS 2006 vult het vanzelf bij.', wacht);
+    if (k.vult) return u('Er komt vers water bij', 'Het water stond te laag. De automatische bijvulling vult het vanzelf bij.', wacht);
     if (!k.flow) return u('Het filter staat stil', 'De kast kan nu niet meten en niet doseren.', 'Wacht tot het filter weer draait.');
     if (k.mengt && k.piek > 0.2) return u('De TA+ is nog niet gemengd', 'De kast meet daardoor even een te hoge pH.', 'Laat het water 5 tot 8 uur rondgaan en voeg niets toe.');
     if (k.doorCl < 0.9 && weinig) return u('Er komt te weinig chloor in het water', 'De chloorpomp draait wel, maar het chloor komt er niet goed door.', 'Neem contact op. Dit kun je niet zelf oplossen.');
     if (k.doorZuur < 0.9 && hoog) return u('Er komt te weinig zuur in het water', 'De zuurpomp draait wel, maar het zuur komt er niet goed door.', 'Neem contact op. Dit kun je niet zelf oplossen.');
     if (Math.abs(k.afwijking) > 30) return u('De meting klopt waarschijnlijk niet', 'De redox past niet bij het chloor in het water.', 'Meet het chloor met een teststrip en neem contact op.');
     if (k.bubbels) return u(`Er zitten ${k.baders} mensen in de whirlpool`, 'Baden verbruikt chloor, dus de redox kan zakken. Door de bubbels stijgt de pH.', 'De kast vult het chloor daarna vanzelf aan.');
-    if (hoog && weinig) return u('De pH is te hoog en de redox te laag', 'Bij een hoge pH werkt chloor minder goed. De kast doseert nu zuur en chloor.', 'Wacht een paar uur. Verandert er na een dag niets? ' + hulp);
-    if (hoog) return u('De pH is te hoog', 'De kast doseert zuur om hem te laten zakken.', 'Wacht een paar uur. Is hij morgen nog te hoog? ' + hulp);
-    if (weinig) return u('De redox is te laag', 'Er is te weinig werkzaam chloor. De kast doseert chloor.', 'Wacht een paar uur. Is hij morgen nog te laag? ' + hulp);
-    if (laag) return u('De pH is te laag', 'Er is iets te veel zuur in het water gekomen.', k.ta < 80 ? 'Laat de alkaliteit meten. Die is waarschijnlijk te laag.' : 'Wacht af, de pH stijgt vanzelf.');
+    if (hoog && weinig) return u(`De pH is ${erg}te hoog en de redox ${ergR}te laag`, 'Bij een hoge pH werkt chloor minder goed. De kast doseert nu zuur en chloor.', 'Wacht een paar uur. Verandert er na een dag niets? ' + hulp);
+    if (hoog) return u(`De pH is ${erg}te hoog`, 'De kast doseert zuur om hem te laten zakken.', 'Wacht een paar uur. Is hij morgen nog te hoog? ' + hulp);
+    if (weinig) return u(`De redox is ${ergR}te laag`, 'Er is te weinig werkzaam chloor. De kast doseert chloor.', 'Wacht een paar uur. Is hij morgen nog te laag? ' + hulp);
+    if (laag) return u(`De pH is ${erg}te laag`, 'Er is iets te veel zuur in het water gekomen.', k.ta < 80 ? 'Laat de alkaliteit meten. Die is waarschijnlijk te laag.' : 'Wacht af, de pH stijgt vanzelf.');
     if (k.ta < 80) return u('Het lijkt goed, maar het kan zo veranderen', 'De alkaliteit (TA) is laag. Daardoor springen de pH en de redox snel heen en weer.', 'Laat de alkaliteit meten. Met TA+ wordt het water rustiger.');
     if (k.cl < 0.5) return u('De kast is tevreden', 'De pH en de redox kloppen met de instelling. Er zit wel weinig chloor in het water.', 'Meet het chloor met een teststrip.');
     return u('Alles is in orde', 'De pH en de redox zijn goed en blijven rustig.', wacht);
@@ -467,13 +473,13 @@
 })();
 
 /* Tekening met alle kranen, in de indeling van de klant: pomp links, filter in het midden, warmtewisselaar rechts,
-   Zeliapod en Aqua Easy erboven. Aantikken: open, half, dicht. Hendel in de lengte van de buis is open. */
+   Meetpotje en Aqua Easy erboven. Aantikken: open, half, dicht. Hendel in de lengte van de buis is open. */
 (function () {
   'use strict';
   // naam, x, y, richting van de buis (v = verticaal, h = horizontaal)
   const LIJST = {
     zuig1: ['Zuigleiding links', 30, 362, 'v'], zuig2: ['Zuigleiding rechts', 90, 362, 'v'],
-    zIn: ['Zeliapod, ingang', 150, 140, 'v'], zUit: ['Zeliapod, uitgang', 230, 140, 'v'], zBy: ['Bypass van de Zeliapod', 190, 170, 'h'],
+    zIn: ['Meetpotje, ingang', 150, 140, 'v'], zUit: ['Meetpotje, uitgang', 230, 140, 'v'], zBy: ['Bypass van het meetpotje', 190, 170, 'h'],
     wIn: ['Warmtewisselaar, ingang', 262, 208, 'v'], wUit: ['Warmtewisselaar, uitgang', 352, 208, 'v'], wBy: ['Bypass van de warmtewisselaar', 307, 170, 'h'],
     pers: ['Persleiding naar de whirlpool', 392, 310, 'v']
   };
@@ -490,7 +496,7 @@
   ${Object.entries(BUIS).map(([id, [d]]) => `<path d="${d}" class="buis" id="${id}b"/>`).join('')}${Object.entries(BUIS).map(([id, [d]]) => `<path d="${d}" class="stroom" id="${id}"/>`).join('')}
   <path d="M182 72V96M198 72V96" stroke="#20262b" stroke-width="2.5"/>
   <rect x="104" y="16" width="132" height="58" rx="7" fill="#1c63a8"/><text x="170" y="34" class="wit">Aqua Easy</text><rect x="114" y="42" width="112" height="24" rx="3" fill="#0c2430"/><text x="170" y="59" class="kastje" id="kr-kast"></text>
-  <rect x="159" y="94" width="62" height="32" rx="4" class="zelia"/><text x="190" y="114" text-anchor="middle" class="klein">Zeliapod</text>
+  <rect x="159" y="94" width="62" height="32" rx="4" class="zelia"/><text x="190" y="114" text-anchor="middle" class="klein">Meetpotje</text>
   <circle cx="60" cy="264" r="21" fill="#20262b"/><path d="M60 251v26M47 264h26" stroke="#9fd6e4" stroke-width="4" stroke-linecap="round"/><text x="60" y="236" text-anchor="middle">Pomp</text>
   <rect x="140" y="222" width="76" height="88" rx="28" fill="#31566b"/><text x="178" y="271" class="wit">Filter</text>
   <rect x="271" y="234" width="72" height="32" rx="8" fill="#b3541e"/><text x="307" y="254" class="wit">Wisselaar</text>
@@ -527,8 +533,11 @@
   let w = M.nieuw(), snel = 5, vorig = 0, tekenT = 0, kopT = 0, kopNu = '', lijn = 'Cl';
 
   // ---------- Niveau: 1 simpel, 2 geavanceerd, 3 expert ----------
-  let niveau = 1; try { niveau = +localStorage.getItem('whirlpool-niveau') || 1; } catch {}
-  function zetNiveau(n) { niveau = n; document.body.dataset.niveau = n; document.querySelectorAll('[data-niv]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.niv === n)); try { localStorage.setItem('whirlpool-niveau', n); } catch {} }
+  // Expert is er alleen via de link met ?expert erachter. Dat telefoontje onthoudt het. Dit houdt klanten weg, het is geen beveiliging.
+  let niveau = 1, expert = new URLSearchParams(location.search).has('expert'); try { if (expert) localStorage.setItem('whirlpool-expert', 1); else expert = !!localStorage.getItem('whirlpool-expert'); niveau = +localStorage.getItem('whirlpool-niveau') || 1; } catch {}
+  if (!expert) niveau = Math.min(2, niveau); document.querySelector('[data-niv="3"]').hidden = !expert;
+  const NIVTEKST = { 1: 'Alleen wat er op de kast staat, met korte uitleg.', 2: 'Stel de pomp, de kranen en de waarden in zoals bij jou thuis.', 3: 'Ook slijtage, slangdikte en alle startwaarden.' };
+  function zetNiveau(n) { niveau = n; $('niv-tekst').textContent = NIVTEKST[n]; document.body.dataset.niveau = n; document.querySelectorAll('[data-niv]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.niv === n)); try { localStorage.setItem('whirlpool-niveau', n); } catch {} }
   // Blokken zijn dicht te vouwen, zodat de pagina op een telefoon kort blijft
   document.querySelectorAll('[data-vouw]').forEach(s => { const d = document.createElement('details'), k = document.createElement('summary'); d.className = 'vouw'; k.append(s.querySelector('h2')); d.append(k, ...s.childNodes); s.append(d); d.open = innerWidth >= 900; d.addEventListener('toggle', () => { if (d.open) teken(true); }); });
   const naar = id => { const d = $(id).querySelector('.vouw'); if (d) d.open = true; setTimeout(() => { const y = $(id).getBoundingClientRect().top + scrollY - document.querySelector('.meters').offsetHeight - 10; scrollTo(0, y); }, 80); };
@@ -538,8 +547,9 @@
   // ---------- Schuiven ----------
   const SCHUIF = {
     'i-nu': [
-      ['kastPh', 'pH op dit moment', 6.4, 8.4, 0.1, x => g(x, 1)],
-      ['kastRx', 'rX (redox) op dit moment', 300, 850, 1, x => g(x) + ' mV']],
+      ['kastPh', 'pH op jouw kast', 6.4, 8.4, 0.1, x => g(x, 1)],
+      ['kastRx', 'rX (redox) op jouw kast', 300, 850, 1, x => g(x) + ' mV'],
+      ['kastT', 'Watertemperatuur op jouw kast', 10, 41, 0.5, x => g(x, 1) + ' °C']],
     'i-set': [
       ['phSet', 'pH-instelling', 6.8, 8, 0.1, x => g(x, 1)],
       ['redoxSet', 'rX-instelling', 450, 800, 5, x => g(x) + ' mV']],
@@ -558,7 +568,7 @@
       ['kraanTA', 'Alkaliteit van het kraanwater', 20, 200, 5, x => g(x) + ' ppm']]
   };
   const berekend = () => Math.round(M.redoxVan(w.s.startCl, w.s.startPh));
-  const waarde = k => k === 'rpm' ? M.toeren(w.s) : k === 'kastPh' ? w.s.startPh : k === 'kastRx' ? (w.s.startRedox ?? berekend()) : k === 'startRedox' && w.s[k] == null ? berekend() : w.s[k];
+  const waarde = k => k === 'rpm' ? M.toeren(w.s) : k === 'kastT' ? (w.s.startT ?? w.s.tempSet) : k === 'kastPh' ? w.s.startPh : k === 'kastRx' ? (w.s.startRedox ?? berekend()) : k === 'startRedox' && w.s[k] == null ? berekend() : w.s[k];
   const schuiven = {};
   for (const [plek, lijst] of Object.entries(SCHUIF)) for (const [k, naam, min, max, stap, toon] of lijst) {
     const d = document.createElement('div'); d.className = 'regel';
@@ -568,6 +578,7 @@
     schuiven[k] = () => { const x = waarde(k), t = toon(x) + (k === 'startRedox' && w.s[k] == null ? ', berekend' : ''); inp.value = x; uit.textContent = t; inp.setAttribute('aria-valuetext', t); };
     inp.addEventListener('input', () => {
       if (k === 'rpm') { w.s.rpm[w.s.snelheid - 1] = +inp.value; meld(`Snelheid ${w.s.snelheid} van de filterpomp is nu ${g(+inp.value)} rpm. Minder toeren betekent minder doorstroming.`); ververs(); return teken(true); }
+      if (k === 'kastT') { w.s.startT = +inp.value; M.zetStart(w); meld(`De simulator begint opnieuw met water van ${g(+inp.value, 1)} °C.`); ververs(); return teken(true); }
       if (k === 'kastPh' || k === 'kastRx') { // wat de kast nu laat zien: reken terug hoeveel chloor daarbij past
         const mv = k === 'kastRx' ? +inp.value : waarde('kastRx'); if (k === 'kastPh') w.s.startPh = +inp.value;
         w.s.startCl = M.chloorUit(mv, w.s.startPh); w.s.startRedox = mv; M.zetStart(w);
@@ -583,7 +594,7 @@
   }
   function startRedoxTekst() {
     const v = w.s.startRedox - Math.round(M.redoxVan(w.s.startCl, w.s.startPh));
-    return Math.abs(v) < 10 ? 'Deze redox past bij het chloor en de pH.' : `Bij dit chloor en deze pH hoort ongeveer ${g(berekend())} mV. De kast wijst ${g(Math.abs(v))} mV ${v < 0 ? 'lager' : 'hoger'} aan, bijvoorbeeld door een vuile of oude elektrode. Die afwijking blijft in de simulatie.`;
+    return Math.abs(v) < 10 ? 'Deze redox past bij het chloor en de pH.' : `Bij dit chloor en deze pH hoort ongeveer ${g(berekend())} mV. De kast wijst ${g(Math.abs(v))} mV ${v < 0 ? 'lager' : 'hoger'} aan, bijvoorbeeld door een vuile of oude sensor. Die afwijking blijft in de simulatie.`;
   }
   const INSTEL = {
     redoxSet: x => `De Aqua Easy stuurt nu naar een redox van ${g(x)} mV. ${x >= 760 ? 'Dat vraagt veel chloor.' : x < 650 ? 'Dat is laag. Er blijft dan weinig vrij chloor in het water.' : ''}`,
@@ -605,16 +616,20 @@
   const meld = t => { $('laatst').textContent = t; kopT = 0; };
   const ACTIE = {
     ta: r => `TA+ toegevoegd, goed voor ongeveer ${Math.round(r.mg)} ppm. ${w.s.phSet >= 7.9 ? 'De pH-instelling staat hoog, dus de zuurpomp houdt zich in.' : 'Let op de pH op de kast en op de zuurpomp.'}`,
-    spoel: r => `Terugspoelen gestart. Er gaat ongeveer ${r.l} liter naar het riool. Daarna vult de EELS 2006 vanzelf bij.`,
-    kraan: r => `Er loopt ${r.l} liter vers kraanwater bij met de slang. De EELS 2006 hoeft dan niet te vullen.`,
-    baders: r => `${r.n} baders in de whirlpool, met een half uur bubbels.`
+    spoel: r => `Terugspoelen gestart. Er gaat ongeveer ${r.l} liter naar het riool. Daarna vult de automatische bijvulling vanzelf bij.`,
+    kraan: r => `Er loopt ${r.l} liter vers kraanwater bij met de slang. De automatische bijvulling hoeft dan niet te vullen.`,
+    baders: r => `${r.n} mensen in de whirlpool, met een half uur bubbels.`
   };
   const NIET = { spoel: 'Terugspoelen kan nu niet. Wacht tot het water weer op niveau is.', kraan: 'Er loopt al water bij.' };
   document.querySelectorAll('[data-actie]').forEach(b => b.addEventListener('click', () => {
     const a = b.dataset.actie, r = M.acties[a](w);
     meld(r ? ACTIE[a](r) + (a === 'ta' && w.wachtTA * 50 > 25 ? ' Rustig aan: laat het water eerst rondgaan voordat er meer bij gaat.' : '') : NIET[a]); if (r && !snel) zetSnel(5); teken(true);
   }));
-  const spring = (u, t) => () => { M.vooruit(w, u * 60); meld(`${t} later. De grafiek laat zien wat er in die tijd gebeurde.`); teken(true); };
+  const spring = (u, t) => () => { M.vooruit(w, u * 60); meld(`${t} later.${niveau > 1 ? ' De grafiek laat zien wat er in die tijd gebeurde.' : ''}`); teken(true); };
+  // Na een druk op een knop staat de uitleg soms net buiten beeld: schuif hem terug in beeld
+  const zieUitleg = () => { if (innerWidth >= 900) return; const m = document.querySelector('.meters').getBoundingClientRect().bottom, y = document.querySelector('.uitleg').getBoundingClientRect().top; if (y < m - 4) scrollBy({ top: y - m - 10, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
+  document.querySelector('.acties').addEventListener('click', e => { const b = e.target.closest('button'); if (b && b.id !== 'eigen-in') zieUitleg(); });
+  $('eigen-in').addEventListener('click', () => { if (niveau < 2) { zetNiveau(2); toonBlok(); teken(true); } naar('eigen'); });
   $('zes').addEventListener('click', spring(6, '6 uur')); $('dag').addEventListener('click', spring(24, '1 dag'));
   $('reset').addEventListener('click', () => { w = M.nieuw(); lijn = 'Cl'; toonBlok(); $('kr-tekst').textContent = ''; zetSnel(1); ververs(); meld('Alles staat weer op de startwaarde.'); teken(true); });
   $('ph-pauze').addEventListener('click', () => {
@@ -660,19 +675,19 @@
   // ---------- Schema ----------
   const vatTek = (x, dop, naam) => `<rect x="${x - 25}" y="26" width="50" height="44" rx="5" fill="#2f74b5"/><rect x="${x - 8}" y="18" width="16" height="9" rx="2" fill="${dop}"/><text x="${x}" y="53" class="wit">${naam}</text>`;
   const pompje = (id, x, kleur) => `<g id="${id}" class="stenner"><path d="M${x} 70V94M${x} 128V145" class="slang" stroke="${kleur}"/><rect x="${x - 20}" y="92" width="40" height="38" rx="5" fill="#20262b"/><circle cx="${x}" cy="111" r="14" fill="#5b8fc9"/><g class="rol"><circle cx="${x}" cy="111" r="10" fill="none" stroke="#e8f1f8" stroke-width="3" stroke-dasharray="11 10"/></g><g class="ventiel">${Detail.klein(x)}</g><circle class="druppel" cx="${x + 9}" cy="180" r="4" fill="${kleur}"/></g>`;
-  $('schema').innerHTML = `<svg viewBox="0 0 400 408" role="img" aria-label="Schema van de whirlpool: pomp, filter, warmtewisselaar met bypass, dosering van chloor en zuur, Aqua Easy en EELS 2006">
+  $('schema').innerHTML = `<svg viewBox="0 0 400 408" role="img" aria-label="Schema van de whirlpool: pomp, filter, warmtewisselaar met bypass, dosering van chloor en zuur, Aqua Easy en automatische bijvulling">
   <path d="M36 330V178H372V330" class="buis"/><path d="M36 330V178H372V330" class="stroom" id="stroom"/>
-  <path d="M122 122V136M136 122V136" class="kabel"/><rect x="110" y="142" width="38" height="24" rx="4" class="zelia"/><path d="M114 166V178M144 166V178" class="slangetje"/><rect x="119" y="134" width="6" height="22" rx="2" fill="#2f74b5"/><rect x="133" y="134" width="6" height="22" rx="2" fill="#edbd2b"/><text x="153" y="162">Zeliapod</text>
+  <path d="M122 122V136M136 122V136" class="kabel"/><rect x="110" y="142" width="38" height="24" rx="4" class="zelia"/><path d="M114 166V178M144 166V178" class="slangetje"/><rect x="119" y="134" width="6" height="22" rx="2" fill="#2f74b5"/><rect x="133" y="134" width="6" height="22" rx="2" fill="#edbd2b"/><text x="153" y="162">Meetpotje</text>
   <rect x="104" y="18" width="128" height="104" rx="8" fill="#1c63a8"/><rect x="113" y="42" width="110" height="68" rx="4" fill="#0c2430"/><text x="168" y="35" class="wit">Aqua Easy</text>
   <text x="121" y="70" class="lcd klein">Redox</text><text x="215" y="70" class="lcd" text-anchor="end" id="k-mv"></text><text x="121" y="98" class="lcd klein">pH</text><text x="215" y="98" class="lcd" text-anchor="end" id="k-ph"></text>
   ${vatTek(276, '#c8352b', 'Chloor')}${vatTek(334, '#15191c', 'Zuur')}${pompje('p-cl', 276, '#c8352b')}${pompje('p-zuur', 334, '#1b3f86')}
-  <text x="262" y="142" text-anchor="end" id="k-wiel"></text><text x="348" y="142" id="k-wielz"></text>
+  <g class="snelh"><text x="250" y="134" text-anchor="end" id="k-wiel1"></text><text x="250" y="146" text-anchor="end" id="k-wiel"></text><text x="398" y="137" text-anchor="end" id="k-wielz1"></text><text x="398" y="150" text-anchor="end" id="k-wielz"></text></g>
   <g id="pomp"><circle cx="36" cy="262" r="21" fill="#20262b"/><g class="rol"><path d="M36 249v26M23 262h26" stroke="#9fd6e4" stroke-width="4" stroke-linecap="round"/></g></g><text x="64" y="266">Pomp</text>
   <rect x="58" y="140" width="46" height="70" rx="20" fill="#31566b"/><text x="81" y="180" class="wit">Filter</text>
   <path d="M152 178V222H238V178" class="buis dun"/><path d="M152 178V222H238V178" class="stroom warm" id="warm"/><rect x="162" y="204" width="66" height="36" rx="4" id="wis"/><text x="195" y="227" class="wit" id="k-temp"></text><text x="195" y="257" text-anchor="middle">Warmtewisselaar</text>
   <g class="kraan" id="kr1"><circle cx="152" cy="194" r="7"/><path/></g><g class="kraan" id="kr2"><circle cx="238" cy="194" r="7"/><path/></g><g class="kraan" id="kr3"><circle cx="195" cy="178" r="7"/><path/></g>
   <path d="M340 270H372" class="buis dun koper"/><path d="M340 270H372" class="stroom" id="vul"/>
-  <rect x="262" y="236" width="82" height="62" rx="5" fill="#8d989d"/><text x="303" y="254" class="wit">EELS 2006</text>
+  <rect x="262" y="236" width="82" height="62" rx="5" fill="#8d989d"/><text x="303" y="254" class="wit">Bijvullen</text>
   <g id="leds">${['hoog', 'normaal', 'vult', 'laag'].map((n, i) => `<circle cx="${277 + i * 17}" cy="268" r="5" data-led="${n}"/>`).join('')}</g><text x="303" y="289" class="wit klein" id="k-eels"></text>
   <path d="M14 318H386L372 388Q370 398 360 398H40Q30 398 28 388Z" fill="#d7e1e2"/><clipPath id="kuip"><path d="M20 322H380L367 386Q365 393 358 393H42Q35 393 33 386Z"/></clipPath>
   <g clip-path="url(#kuip)"><rect id="water" x="14" width="372" height="90" fill="#3fa9bd"/><g id="bub">${Array.from({ length: 22 }, (_, i) => `<circle cx="${36 + i * 15.6}" cy="388" r="${2 + i * 7 % 4}" style="animation-delay:-${i * 0.37 % 2}s"/>`).join('')}</g></g>
@@ -680,7 +695,7 @@
   const kl = (id, c, aan) => $(id).classList.toggle(c, !!aan), zet = (id, t) => { const e = $(id); if (e.textContent !== t) e.textContent = t; };
   // Stand van een pomp: zonder wieltje altijd vol vermogen
   const STANDK = { Cl: 'wiel', Zuur: 'wielStandZuur' }, MAAT = ['dun', 'middel', 'dik'];
-  const stand = l => w.s['wiel' + l] ? w.s[STANDK[l]] : 10, snelTekst = l => w.s['wiel' + l] ? `wieltje op ${stand(l)}` : 'vaste snelheid', mlNu = l => M['ml' + l](w.s);
+  const stand = l => w.s['wiel' + l] ? w.s[STANDK[l]] : 10, snelTekst = l => w.s['wiel' + l] ? `snelheid: stand ${stand(l)} van 10` : 'vaste snelheid', mlNu = l => M['ml' + l](w.s);
   function schema(k) {
     kl('stroom', 'aan', k.flow); kl('pomp', 'aan', k.flow); kl('p-cl', 'aan', k.clPomp); kl('p-zuur', 'aan', k.zuurPomp);
     [['p-cl', k.doorCl, w.s.injCl], ['p-zuur', k.doorZuur, w.s.injZuur]].forEach(([id, f, inj]) => { kl(id, 'slecht', f < 0.9); kl(id, 'dicht', f < 0.1); kl(id, 'vuil', inj > 0); });
@@ -691,7 +706,7 @@
       const c = $(id).querySelector('circle'), x = +c.getAttribute('cx'), y = +c.getAttribute('cy');
       $(id).querySelector('path').setAttribute('d', r === 'v' ? `M${x} ${y - 11}V${y + 11}` : r === 'h' ? `M${x - 11} ${y}H${x + 11}` : `M${x - 8} ${y - 8}L${x + 8} ${y + 8}`);
     });
-    kl('k-ph', 'alarm', k.mengt && k.piek > 0.2); zet('k-mv', g(k.mRedox)); zet('k-ph', g(k.mPh, 2)); zet('k-wiel', w.s.wielCl ? 'wieltje ' + w.s.wiel : 'vast'); zet('k-wielz', w.s.wielZuur ? 'wiel ' + w.s.wielStandZuur : 'vast'); zet('k-temp', w.s.wisselaar ? 'Aan' : 'Uit');
+    kl('k-ph', 'alarm', k.mengt && k.piek > 0.2); zet('k-mv', g(k.mRedox)); zet('k-ph', g(k.mPh, 2)); [['Cl', 'k-wiel'], ['Zuur', 'k-wielz']].forEach(([l, id]) => { const a = w.s['wiel' + l]; zet(id + '1', a ? 'snelheid:' : 'vaste'); zet(id, a ? (l === 'Cl' ? `stand ${stand(l)} van 10` : `${stand(l)} van 10`) : 'snelheid'); }); zet('k-temp', w.s.wisselaar ? 'Aan' : 'Uit');
     $('water').setAttribute('y', 326 + (100 - k.niveau) * 1.7); kl('bub', 'aan', k.bubbels);
     zet('k-kuip', `${g(k.T, 1)} °C, niveau ${g(k.niveau)}%`);
     [...$('mensen').children].forEach((e, i) => e.style.display = i < k.baders ? '' : 'none');
@@ -702,7 +717,7 @@
       ['Chloorpomp', k.clPomp ? (k.doorCl < 0.9 ? `Draait, maar er komt weinig chloor door (${pct(k.doorCl)})` : `Doseert in pulsen, ${snelTekst('Cl')}${k.kracht < 0.95 ? `, chloor op ${pct(k.kracht)} kracht` : ''}`) : `Wacht, ${snelTekst('Cl')}`, k.clPomp],
       ['Zuurpomp', k.zuurPomp ? (k.doorZuur < 0.9 ? `Draait, maar er komt weinig zuur door (${pct(k.doorZuur)})` : `Doseert in pulsen, ${snelTekst('Zuur')}`) : `Wacht, ${snelTekst('Zuur')}`, k.zuurPomp],
       ['Warmtewisselaar', !w.s.wisselaar ? 'Uit, water loopt via de bypass' : k.warmt ? 'Aan, verwarmt het water' : 'Aan, water is op temperatuur', w.s.wisselaar],
-      ['EELS 2006', k.vult ? 'Vult vers kraanwater bij' : k.eels === 'hoog' ? 'Niveau te hoog, klep dicht' : k.eels === 'laag' ? 'Niveau te laag' : 'Niveau normaal, klep dicht', k.vult],
+      ['Automatisch bijvullen', k.vult ? 'Vult vers kraanwater bij' : k.eels === 'hoog' ? 'Niveau te hoog, klep dicht' : k.eels === 'laag' ? 'Niveau te laag' : 'Niveau normaal, klep dicht', k.vult],
       ['Filtratie', k.spoelt ? 'Spoelt terug' : k.flow ? 'Draait' : 'Staat uit', k.flow || k.spoelt]];
     const h = st.map(([n, t, a]) => `<li class="${a ? 'aan' : ''}"><b>${n}</b><span>${t}</span></li>`).join(''); if ($('status').dataset.h !== h) { $('status').dataset.h = h; $('status').innerHTML = h; }
   }
@@ -715,7 +730,7 @@
     $('kr-uitleg').hidden = !stroomAan; if (stroomAan) zet('kr-manometer', !k.flow && !k.dicht ? '' : `Een manometer op het filter zou ongeveer ${Kranen.bar(Math.max(0, d.druk.pomp))} aangeven.`);
   }
   $('kr-water').addEventListener('change', e => { stroomAan = e.target.checked; teken(true); });
-  const KRAANGEVOLG = k => k.dicht ? 'Er kan nu nergens water door. Doe dit nooit met een draaiende pomp.' : k.fl1 ? 'Er stroomt te weinig water langs de elektroden. De kast geeft FL1 en doseert niet.' : !k.stroom.v ? 'Het water gaat niet meer door de warmtewisselaar en koelt langzaam af.' : k.stroom.v < 0.6 ? 'Er gaat minder water door de warmtewisselaar, dus opwarmen duurt langer.' : k.stroom.z < 0.6 ? 'Er gaat minder water langs de elektroden, dus de meting loopt achter.' : '';
+  const KRAANGEVOLG = k => k.dicht ? 'Er kan nu nergens water door. Doe dit nooit met een draaiende pomp.' : k.fl1 ? 'Er stroomt te weinig water langs de sensoren. De kast geeft FL1 en doseert niet.' : !k.stroom.v ? 'Het water gaat niet meer door de warmtewisselaar en koelt langzaam af.' : k.stroom.v < 0.6 ? 'Er gaat minder water door de warmtewisselaar, dus opwarmen duurt langer.' : k.stroom.z < 0.6 ? 'Er gaat minder water langs de sensoren, dus de meting loopt achter.' : '';
   function draaiKraan(id) {
     const kr = w.s.kr; kr[id] = { 1: 0.5, 0.5: 0, 0: 1 }[kr[id]]; w.s.wisselaar = kr.wIn > 0 && kr.wUit > 0; $('wisselaar').checked = w.s.wisselaar;
     const t = `${Kranen.LIJST[id][0]}: ${Kranen.WOORD[kr[id]]}. ${KRAANGEVOLG(M.kijk(w))}`; meld(t); $('kr-tekst').textContent = t; teken(true);
@@ -750,8 +765,8 @@
   })));
 
   const $w = $('d-wiel');
-  $w.addEventListener('change', () => { w.s['wiel' + lijn] = $w.checked; meld($w.checked ? `De ${stof()}pomp heeft nu een snelheidswieltje, op stand ${stand(lijn)}.` : `De ${stof()}pomp heeft geen wieltje en draait altijd op vol vermogen. Alleen de Aqua Easy bepaalt hoe lang hij draait.`); teken(true); });
-  $('d-draai').addEventListener('input', e => { w.s[STANDK[lijn]] = +e.target.value; meld(`Het wieltje van de ${stof()}pomp staat op ${stand(lijn)}. De pomp geeft nu ongeveer ${g(mlNu(lijn), mlNu(lijn) < 10 ? 1 : 0)} ml per minuut. Hoe lang hij draait bepaalt de kast.`); teken(true); });
+  $w.addEventListener('change', () => { w.s['wiel' + lijn] = $w.checked; meld($w.checked ? `De snelheid van de ${stof()}pomp is nu instelbaar, op stand ${stand(lijn)} van 10.` : `De ${stof()}pomp draait op een vaste snelheid.`); teken(true); });
+  $('d-draai').addEventListener('input', e => { w.s[STANDK[lijn]] = +e.target.value; meld(`De snelheid van de ${stof()}pomp staat op stand ${stand(lijn)} van 10. De pomp geeft nu ongeveer ${g(mlNu(lijn), mlNu(lijn) < 10 ? 1 : 0)} ml per minuut. Hoe lang hij draait bepaalt de kast.`); teken(true); });
   $('naar-pompen').addEventListener('click', () => naar('dichtbij'));
 
   // ---------- Grafieken: pH en redox elk op een eigen schaal ----------
@@ -792,12 +807,13 @@
   const WOORD = { goed: 'Goed', let: 'Let op', fout: 'Probleem' };
   function teken(meteen) {
     const k = M.kijk(w);
-    zet('klok', `Dag ${Math.floor(w.t / 1440) + 1}, ${uurTekst(w.t)}`);
+    zet('klok', `Tijd in de simulator: dag ${Math.floor(w.t / 1440) + 1}, ${uurTekst(w.t)}`);
     const v = (id, t, e) => { const h = `${t}<small>${e}</small>`; if ($(id).innerHTML !== h) $(id).innerHTML = h; };
-    zet('v-mv', g(k.mRedox)); zet('v-mph', g(k.mPh, 1)); zet('z-ph', g(w.s.phSet, 1)); zet('z-mv', g(w.s.redoxSet));
+    zet('v-mv', g(k.mRedox)); zet('v-mph', g(k.mPh, 1)); zet('v-temp', g(k.T, 1) + '°'); zet('w-temp', k.warmt ? 'Warmt op' : k.T < w.s.tempSet - 1 ? 'Te koud' : 'Warm genoeg');
+    zet('ph-temp', `Het water is ${g(k.T, 1)} °C. ${k.T > 27 ? 'In warm water slaat kalk eerder neer.' : 'De temperatuur heeft nu weinig invloed.'} Omgerekend is pH ${g(M.phDoelBij(w.s.phSet, k.T), 1)} bij deze temperatuur vergelijkbaar met ${g(w.s.phSet, 1)} bij 25 °C. Dit is een schatting. De simulator doseert op de ingestelde ${g(w.s.phSet, 1)}, net als Vistapool laat zien. Overleg voordat je de instelling op je eigen kast verandert.`); zet('z-ph', g(w.s.phSet, 1)); zet('z-mv', g(w.s.redoxSet));
     [['b-ph', k.mPh / w.s.phSet], ['b-mv', k.mRedox / w.s.redoxSet]].forEach(([id, f]) => $(id).setAttribute('stroke-dasharray', `${Math.max(0, Math.min(1, f)) * 100} 200`)); v('v-ph', g(k.ph, 2), ''); v('v-cl', g(k.cl, 1), 'ppm'); v('v-ta', g(k.ta), 'ppm');
-    const oord = (v, s, m) => k.fl1 ? 'Melding FL1' : v > s + m ? 'Te hoog' : v < s - m ? 'Te laag' : 'Goed';
-    [['w-ph', oord(k.mPh, w.s.phSet, 0.15)], ['w-mv', oord(k.mRedox, w.s.redoxSet, 20) === 'Te hoog' ? 'Goed' : oord(k.mRedox, w.s.redoxSet, 20)]].forEach(([id, t]) => { zet(id, t); $(id).dataset.st = t; });
+    const oord = (v, s, m, r) => k.fl1 ? 'Melding FL1' : v > s + m ? (v > s + r ? 'Te hoog' : 'Iets te hoog') : v < s - m ? (v < s - r ? 'Te laag' : 'Iets te laag') : 'Goed';
+    [['w-ph', oord(k.mPh, w.s.phSet, 0.15, 0.4)], ['w-mv', oord(Math.min(k.mRedox, w.s.redoxSet), w.s.redoxSet, 20, 100)]].forEach(([id, t]) => { zet(id, t); $(id).dataset.st = t; });
     schema(k); if (complex()) grafieken();
     const nuT = performance.now(), snelWissel = k.spoelt || k.vult;
     if (meteen || nuT - kopT > (snelWissel ? 600 : niveau === 1 ? 900 : 2500)) { // niet flikkeren: tekst blijft even staan
@@ -826,15 +842,15 @@
     ventiel: [{ ...BASIS, startCl: .5, injCl: 2 }, 3, 'De tip van het injectieventiel zit dicht. Er is net gebaad, en de pomp krijgt de redox daarna niet meer omhoog.', 'dichtbij'],
     zuur: [{ ...BASIS, startPh: 7.9, startCl: .5, injZuur: 2 }, 0, 'Het injectieventiel van het zuur zit dicht. De zuurpomp draait, maar de pH daalt bijna niet.', 'dichtbij'],
     tapiek: [{ startTA: 60, startPh: 7.4, startCl: .4, vatDatum: dezeMaand }, .25, 'Er is net TA+ toegevoegd. De kast meet een te hoge pH en doseert zuur, terwijl de pH in het water veel lager is.'],
-    baders: [{ ...BASIS, startCl: .5 }, 0, 'Er zitten 4 baders in de whirlpool. Kijk hoe de redox zakt en daarna weer stijgt.'],
-    fl1: [{ ...BASIS, startCl: .5, kr: { zIn: 0 } }, 0, 'De ingang van de Zeliapod staat dicht. Daardoor stroomt er geen water langs de elektroden. Tik op de dichte kraan om hem te openen.', 'kranen'],
-    sensor: [{ ...BASIS, startCl: 1, startRedox: 500 }, 0, 'Er zit genoeg chloor in het water, maar de elektrode wijst te laag aan. De chloorpomp gaat daardoor te veel doseren.']
+    baders: [{ ...BASIS, startCl: .5 }, 0, 'Er zitten 4 mensen in de whirlpool. Kijk hoe de redox zakt en daarna weer stijgt.'],
+    fl1: [{ ...BASIS, startCl: .5, kr: { zIn: 0 } }, 0, 'De ingang van het meetpotje staat dicht. Daardoor stroomt er geen water langs de sensoren. Tik op de dichte kraan om hem te openen.', 'kranen'],
+    sensor: [{ ...BASIS, startCl: 1, startRedox: 500 }, 0, 'Er zit genoeg chloor in het water, maar de sensor wijst te laag aan. De chloorpomp gaat daardoor te veel doseren.']
   };
   window.Sim = {
     toon() { if (!loopt) { loopt = true; vorig = 0; requestAnimationFrame(lus); } teken(true); },
     voorbeeld(n) {
       const [inst, uren, tekst, plek] = VOORBEELD[n]; w = M.nieuw(inst); lijn = n === 'zuur' ? 'Zuur' : 'Cl'; if (n === 'tapiek') M.acties.ta(w); if (['baders', 'slang', 'ventiel'].includes(n)) { M.acties.baders(w); M.acties.baders(w); }
-      if (uren) M.vooruit(w, uren * 60); zetSnel(5); ververs(); meld(`Voorbeeld: ${tekst} Met Reset ga je terug naar jouw eigen waarden.`); toonBlok(plek); if (plek) naar(plek);
+      if (uren) M.vooruit(w, uren * 60); zetSnel(5); ververs(); meld(`Voorbeeld: ${tekst} Met Opnieuw beginnen ga je terug naar jouw eigen waarden.`); toonBlok(plek); if (plek) naar(plek);
     }
   };
   window.addEventListener('resize', () => teken(true));
@@ -851,21 +867,24 @@
   // Meldingen op de kast. k = de letters op het scherm, u = betekenis in het kort
   const MELDING = [
     { k: 'FL1', u: 'Te weinig stroming', n: 'De kast ziet te weinig water langskomen',
-      w: ['De filterpomp staat uit. Buiten de filtertijden is deze melding normaal.', 'Een kraan staat dicht of half dicht, bijvoorbeeld bij de Zeliapod.', 'Het water in de whirlpool staat te laag, of een filter of korfje zit vol.', 'De stromingsmelder zelf hapert.'],
-      z: ['Kijk of de filterpomp draait en of het nu filtertijd is.', 'Kijk of het water hoog genoeg staat en of er geen bladeren of vuil voor de afvoer liggen.', 'Vergelijk de kranen met hoe ze normaal staan. Een eerdere foto helpt. Staat er een dicht die open hoort? Zet dan eerst de filterpomp uit, open de kraan en zet de pomp weer aan.', 'Wacht een paar minuten. Bij genoeg stroming gaat de melding vanzelf weg.'],
-      b: ['De pomp draait en de kranen staan goed, maar FL1 blijft staan.', 'De pomp maakt een vreemd geluid, wordt heet of lekt. Zet hem dan meteen uit.', 'Je weet niet zeker hoe een kraan hoort te staan.'], s: 'fl1' },
+      w: ['De filterpomp staat uit. Buiten de filtertijden is deze melding normaal.', 'Een kraan staat dicht of half dicht, bijvoorbeeld bij het meetpotje.', 'Het water in de whirlpool staat te laag, of een filter of korfje zit vol.', 'De stromingsmelder zelf hapert.'],
+      z: ['Kijk of de filterpomp draait. De filtertijden staan op de kast en in Vistapool.', 'Kijk of het water hoog genoeg staat en of er geen vuil voor de afvoer ligt.', 'Vergelijk de kranen met een oude foto. Staan ze allemaal hetzelfde?', 'Draait alles gewoon? Wacht een paar minuten. Bij genoeg stroming gaat de melding vanzelf weg.'],
+      h: ['Weet je zeker dat er een kraan dicht staat die open hoort? Zet eerst de filterpomp uit, open de kraan rustig en zet de pomp weer aan.'],
+      b: ['De pomp draait en de kranen staan goed, maar FL1 blijft staan.', 'De pomp maakt een vreemd geluid, ruikt verbrand of lekt. Zet hem uit als je droog bij de schakelaar kunt.', 'Je weet niet zeker hoe een kraan hoort te staan.'], s: 'fl1' },
     { k: 'FL2', u: 'Tweede stromingsmelding', n: 'De tweede stromingsmelder ziet te weinig water',
       w: ['Dit is een aparte melder naast FL1. Waar hij zit verschilt per kast. Vaak hoort hij bij een extra meting.', 'Er staat een kraantje van die meting dicht, of er zit vuil in de dunne leiding of het meetpotje.'],
-      z: ['Loop eerst dezelfde punten na als bij FL1: draait de pomp, staat het water hoog genoeg en staan de kranen goed?', 'Kijk of er ook FL1 staat. Zo ja, los dan eerst FL1 op.', 'Maak het meetpotje en de dunne slangen niet zelf open.'],
+      z: ['Loop eerst dezelfde punten na als bij FL1: draait de pomp, staat het water hoog genoeg en staan de kranen goed?', 'Kijk of er ook FL1 staat. Begin dan bij FL1.', 'Laat het meetpotje en de dunne slangen dicht.'],
       b: ['FL2 blijft staan terwijl de pomp draait en FL1 weg is.', 'FL2 komt steeds terug. Stuur een foto van het scherm mee.'] },
     { k: 'TNK', u: 'Vat leeg', n: 'De kast denkt dat een vat met chloor of zuur leeg is',
       w: ['Het vat is leeg of bijna leeg.', 'Het vat is nog vol, maar het vlottertje onderaan de zuigslang blijft hangen of het kabeltje is kapot.'],
-      z: ['Kijk van buiten hoeveel er nog in het chloorvat en het zuurvat zit. Maak de vaten niet open.', 'Kijk of de stekker en het kabeltje van de zuigslang heel zijn. Raak niets aan dat nat is of lekt.', 'Wissel een leeg vat alleen als je dat gewend bent en de uitleg hebt gekregen. Draag handschoenen en een veiligheidsbril, en giet nooit chloor en zuur bij elkaar.'],
+      z: ['Kijk van buiten hoeveel er nog in het chloorvat en het zuurvat zit. Een zaklamp achter het vat helpt. Laat de dop erop.', 'Kijk of het kabeltje van de zuigslang er heel uitziet. Raak niets aan dat nat is of lekt.'],
+      h: ['Wissel een leeg vat alleen als je de uitleg hebt gehad. Draag handschoenen en een veiligheidsbril, en giet nooit chloor en zuur bij elkaar.'],
       b: ['Er is een vat leeg en je hebt geen nieuw vat, of je hebt dat nog nooit zelf gewisseld.', 'Er zit nog genoeg in beide vaten, maar TNK blijft staan.'] },
     { k: 'AL3', u: 'Te lang gedoseerd', n: 'De kast heeft lang gedoseerd, maar de pH of redox komt niet op de instelling',
       t: 'De kast is gestopt met doseren. Zo komt er niet te veel chloor of zuur in het water.',
-      w: ['Het chloor is oud of het vat is leeg.', 'De wringslang in de doseerpomp is plat of het injectieventiel zit dicht.', 'De elektrode meet niet goed meer.'],
-      z: ['Kijk of er nog genoeg in de vaten zit en hoe oud het chloor is.', 'Meet de pH en het chloor met een teststrip. Wijkt dat sterk af van de kast? Reset dan niet, maar neem contact op.', 'Heb je de oorzaak gevonden en opgelost, bijvoorbeeld een leeg vat? Reset dan één keer op de kast zelf: houd de terugknop ingedrukt, of op een aanraakscherm de melding AL3. In Vistapool kan dat niet.', 'Kijk daarna een paar uur of de pH en de redox de goede kant op gaan.'],
+      w: ['Het chloor is oud of het vat is leeg.', 'De wringslang in de doseerpomp is plat of het injectieventiel zit dicht.', 'De sensor meet niet goed meer.'],
+      z: ['Kijk of er nog genoeg in de vaten zit en hoe oud het chloor is.', 'Meet de pH en het chloor met een teststrip. Wijkt dat sterk af van de kast? Reset dan niet, maar neem contact op.'],
+      h: ['Is de oorzaak gevonden en opgelost, bijvoorbeeld een leeg vat? Reset dan één keer op de kast zelf: houd de terugknop ingedrukt, of op een aanraakscherm de melding AL3. In Vistapool kan dat niet.', 'Kijk daarna een paar uur of de pH en de redox de goede kant op gaan.'],
       b: ['AL3 komt na één keer resetten terug.', 'Je vindt geen oorzaak. Blijf dan niet resetten, want er kan te veel chloor of zuur in het water komen.', 'Een doseerpomp draait niet, of er lekt iets.'], s: 'slang' }
   ];
 
@@ -873,11 +892,12 @@
   const PUNTEN = [
     { n: 'Het chloorvat is leeg of bijna leeg',
       w: ['De pomp zuigt lucht aan in plaats van chloor. De kast merkt dat niet en laat de pomp gewoon draaien.'],
-      z: ['Kijk hoeveel er nog in het vat zit en of de zuigslang tot onderin hangt.', 'Vervang het vat alleen als je dat gewend bent en de uitleg hebt gekregen. Draag handschoenen en een veiligheidsbril.'],
+      z: ['Kijk van buiten hoeveel er nog in het vat zit. Een zaklamp achter het vat helpt. Laat de dop erop.'],
+      h: ['Vervang het vat alleen als je dat gewend bent en de uitleg hebt gekregen. Draag handschoenen en een veiligheidsbril.'],
       b: ['Je hebt een nieuw vat nodig of je hebt het vat nog nooit zelf gewisseld.', 'Het vat is vol, maar er blijft lucht in de slang zitten.'] },
     { n: 'Het chloorvat is al een paar maanden oud',
       w: ['Vloeibaar chloor wordt vanzelf zwakker, vooral op een warme plek. De pomp geeft dan evenveel vloeistof, maar met minder chloor erin.'],
-      z: ['Zoek de productiedatum op het etiket en vul die in bij de simulator. Je ziet dan hoeveel kracht er ongeveer over is.', 'Zet het vat koel en uit de zon.'],
+      z: ['Zoek de productiedatum op het etiket en vul die in bij de simulator. Je ziet dan hoeveel kracht er ongeveer over is.', 'Kijk of het vat in de zon of op een warme plek staat. Verplaats het niet zelf, maar geef het aan ons door.'],
       b: ['Het chloor heeft volgens de berekening nog ongeveer de helft van zijn kracht of minder. Vraag dan om een vers vat.'], s: 'vat' },
     { n: 'De pH is hoger dan de instelling',
       w: ['Bij een hoge pH werkt chloor minder goed. De redox blijft dan laag, ook als er genoeg chloor in het water zit.', 'Het zuurvat kan leeg zijn, of het zuur komt niet in het water.'],
@@ -885,7 +905,8 @@
       b: ['De pH is na een dag nog steeds te hoog, terwijl er genoeg zuur in het vat zit.'], s: 'ph' },
     { n: 'De pH en de redox springen op en neer',
       w: ['De alkaliteit is waarschijnlijk te laag. De pH heeft dan geen houvast, en de redox springt mee. Op de kast is de alkaliteit niet te zien.'],
-      z: ['Meet de alkaliteit met een teststrip of laat het water testen.', 'Voeg alleen in kleine beetjes TA+ of Alkali-up toe, volgens het etiket. Laat het water daarna 5 tot 8 uur rondgaan.'],
+      z: ['Meet de alkaliteit met een teststrip of laat het water testen. Tussen 100 en 120 ppm is de pH het rustigst.'],
+      h: ['Is de alkaliteit gemeten en te laag? Voeg dan TA+ of Alkali-up toe in kleine beetjes, volgens het etiket. Laat het water daarna 5 tot 8 uur rondgaan.'],
       b: ['Je kunt de alkaliteit niet meten, of het springen gaat door nadat de alkaliteit goed is.'], s: 'ta' },
     { n: 'De chloorpomp draait nooit',
       w: ['De pomp doseert alleen als het filter draait en de redox lager is dan de instelling.', 'De pomp kan ook geen stroom krijgen of defect zijn.'],
@@ -893,32 +914,33 @@
       b: ['De redox is te laag en het filter draait, maar de chloorpomp doet een half uur niets.'] },
     { n: 'De pomp draait, maar ik zie geen chloor door de slang gaan',
       w: ['De wringslang in de pomp kan plat of versleten zijn. De rollen knijpen er dan bijna niets meer doorheen.'],
-      z: ['Kijk of het vat leeg is en of er luchtbellen in de slang zitten.', 'Zet het wieltje niet hoger. Dat lost de oorzaak niet op.'],
+      z: ['Kijk of het vat leeg is en of er luchtbellen in de slang zitten.', 'Laat de snelheid van de doseerpomp staan zoals hij staat. Hoger zetten lost de oorzaak niet op.'],
       b: ['Het vat is niet leeg. De wringslang moet dan worden nagekeken.'], s: 'slang' },
     { n: 'Het injectieventiel is wit uitgeslagen of zwart',
       w: ['De tip kan verkalkt of verstopt zijn. Vaak is het lange deel dan ook zwartig. Er komt dan weinig of geen chloor in het water.'],
-      z: ['Kijk alleen naar de buitenkant en maak een foto.', 'Draai het ventiel en de slang niet los. Er kan chloor onder druk uit spuiten.'],
+      z: ['Kijk alleen naar de buitenkant en maak een foto.', 'Laat het ventiel en de slang vastzitten. Er kan chloor onder druk uit spuiten.'],
       b: ['Het ventiel er zo uitziet. Wij maken het schoon of vervangen het.'], s: 'ventiel' },
     { n: 'De whirlpool is net gebruikt',
       w: ['Zweet, huidvet en crème verbruiken chloor. In het weinige water van een whirlpool zakt de redox dan snel.'],
       z: ['Laat het filter draaien en geef de kast een paar uur de tijd.', 'Douchen voor het baden scheelt veel chloor.'],
-      b: ['De redox is na een dag zonder baders nog niet gestegen.'], s: 'baders' },
+      b: ['De redox is na een dag zonder gebruik nog niet gestegen.'], s: 'baders' },
     { n: 'Er komt steeds vers water bij',
-      w: ['Vers water verdunt het chloor. Vult de EELS 2006 steeds bij, dan verdwijnt er ergens water.'],
-      z: ['Kijk op de EELS 2006 welk lampje brandt en of je ergens water ziet lekken.', 'Net teruggespoeld? Dan is een keer bijvullen normaal.'],
+      w: ['Vers water verdunt het chloor. Vult de automatische bijvulling steeds bij, dan verdwijnt er ergens water.'],
+      z: ['Kijk op de automatische bijvulling welk lampje brandt en of je ergens water ziet lekken.', 'Net teruggespoeld? Dan is een keer bijvullen normaal.'],
       b: ['Hij blijft bijvullen zonder dat er is teruggespoeld of gebaad.', 'Je ziet een lekkage.'] },
     { n: 'De teststrip geeft genoeg chloor aan, maar de redox blijft laag',
-      w: ['De redox-elektrode in de Zeliapod kan vuil of oud zijn. De kast ziet dan een te lage waarde en doseert te veel chloor.'],
-      z: ['Herhaal de test met een nieuwe strip, en kijk of de pH goed is.', 'Maak de elektrode niet zelf open of schoon.'],
-      b: ['De tweede test geeft hetzelfde aan. De elektrode moet dan worden nagekeken.'], s: 'sensor' }
+      w: ['De redoxsensor in het meetpotje kan vuil of oud zijn. De kast ziet dan een te lage waarde en doseert te veel chloor.'],
+      z: ['Herhaal de test met een nieuwe strip, en kijk of de pH goed is.', 'Laat de sensor zitten. Hij gaat snel kapot.'],
+      b: ['De tweede test geeft hetzelfde aan. De sensor moet dan worden nagekeken.'], s: 'sensor' }
   ];
   const PH = [
     { n: 'Het zuurvat is leeg of bijna leeg',
       w: ['De zuurpomp zuigt lucht aan. De kast merkt dat niet en laat de pomp gewoon draaien, maar de pH daalt niet.'],
-      z: ['Kijk hoeveel er nog in het vat zit en of de zuigslang tot onderin hangt.', 'Vervang het vat alleen als je dat gewend bent. Draag handschoenen en een veiligheidsbril, en houd zuur uit de buurt van chloor.'],
+      z: ['Kijk van buiten hoeveel er nog in het vat zit. Een zaklamp achter het vat helpt. Laat de dop erop.'],
+      h: ['Vervang het vat alleen als je dat gewend bent en de uitleg hebt gekregen. Draag handschoenen en een veiligheidsbril, en houd zuur uit de buurt van chloor.'],
       b: ['Je hebt een nieuw vat nodig of je hebt het vat nog nooit zelf gewisseld.', 'Het vat is vol, maar er blijft lucht in de slang zitten.'] },
     { n: 'Er is net TA+ of Alkali-up toegevoegd',
-      w: ['De elektrode voelt het middel voordat het door het water is verdeeld. De kast ziet dan tijdelijk een veel te hoge pH.'],
+      w: ['De sensor voelt het middel voordat het door het water is verdeeld. De kast ziet dan tijdelijk een veel te hoge pH.'],
       z: ['Laat het water 5 tot 8 uur rondgaan en kijk dan opnieuw.', 'Voeg in die tijd niets extra toe.'],
       b: ['De pH is een dag later nog steeds te hoog.'], s: 'tapiek' },
     { n: 'De bubbels hebben lang aangestaan',
@@ -931,23 +953,36 @@
       b: ['De pH is te hoog en het filter draait, maar de zuurpomp doet een half uur niets.'] },
     { n: 'De zuurpomp draait, maar de pH daalt niet',
       w: ['De wringslang kan plat zijn, of het injectieventiel van het zuur zit verstopt. Er komt dan bijna geen zuur in het water.', 'Bij een hoge alkaliteit is er veel zuur nodig. De pH zakt dan langzaam.'],
-      z: ['Kijk of er zuur in het vat zit en of er luchtbellen in de slang zitten.', 'Draai de slang en het ventiel niet los. Er kan zuur onder druk uit spuiten.'],
+      z: ['Kijk of er zuur in het vat zit en of er luchtbellen in de slang zitten.', 'Laat de slang en het ventiel vastzitten. Er kan zuur onder druk uit spuiten.'],
       b: ['Er zit genoeg zuur in het vat en de pH is na een dag nog niet gedaald.'], s: 'zuur' },
     { n: 'De pH is juist lager dan de instelling',
       w: ['Er is te veel zuur gedoseerd of de alkaliteit is te laag. De kast kan de pH niet verhogen, want er is alleen zuur aangesloten.'],
       z: ['Controleer de pH met een teststrip en meet ook de alkaliteit.', 'Kijk of de zuurpomp stilstaat. Dat hoort zo bij een lage pH.'],
       b: ['De zuurpomp blijft draaien terwijl de pH al te laag is.', 'De pH is na een dag nog steeds te laag.'] },
     { n: 'De teststrip geeft een andere pH aan dan de kast',
-      w: ['De pH-elektrode in de Zeliapod kan vuil of oud zijn, of moet worden geijkt.'],
-      z: ['Herhaal de test met een nieuwe strip. Een klein verschil is normaal.', 'Maak de elektrode niet zelf open of schoon.'],
-      b: ['De tweede test wijkt weer duidelijk af. De elektrode moet dan worden nagekeken.'] }
+      w: ['De pH-sensor in het meetpotje kan vuil of oud zijn, of moet worden geijkt.'],
+      z: ['Herhaal de test met een nieuwe strip. Een klein verschil is normaal.', 'Laat de sensor zitten. Hij gaat snel kapot.'],
+      b: ['De tweede test wijkt weer duidelijk af. De sensor moet dan worden nagekeken.'] }
   ];
   const lijst = a => `<ul>${a.map(x => `<li>${x}</li>`).join('')}</ul>`;
+  const vakken = p => `<div><h3>Mogelijke oorzaak</h3>${lijst(p.w)}</div><div><h3>Kijken en meten</h3>${lijst(p.z)}</div>${p.h ? `<div class="zelf"><h3>Alleen als je dit durft en vaker hebt gedaan</h3>${lijst(p.h)}</div>` : ''}<div class="bel"><h3>Neem contact met ons op als</h3>${lijst(p.b)}</div>`;
   const kaart = p => `<details name="punt"><summary>${p.n}</summary><div class="punt">
-<div><h3>Mogelijke oorzaak</h3>${lijst(p.w)}</div><div><h3>Dit kun je zelf doen</h3>${lijst(p.z)}</div><div class="bel"><h3>Neem contact met ons op als</h3>${lijst(p.b)}</div>
+${vakken(p)}
 ${p.s ? `<button type="button" class="dun" data-voorbeeld="${p.s}">Bekijk dit in de simulator</button>` : ''}</div></details>`;
-  const uitlegMelding = m => `<h3 class="mk">${m.k}: ${m.n}</h3>${m.t ? `<p>${m.t}</p>` : ''}<div class="punt"><div><h3>Mogelijke oorzaak</h3>${lijst(m.w)}</div><div><h3>Dit kun je zelf doen</h3>${lijst(m.z)}</div><div class="bel"><h3>Neem contact met ons op als</h3>${lijst(m.b)}</div>${m.s ? `<button type="button" class="dun" data-voorbeeld="${m.s}">Bekijk dit in de simulator</button>` : ''}</div>`;
+  const uitlegMelding = m => `<h3 class="mk">${m.k}: ${m.n}</h3>${m.t ? `<p>${m.t}</p>` : ''}<div class="punt">${vakken(m)}${m.s ? `<button type="button" class="dun" data-voorbeeld="${m.s}">Bekijk dit in de simulator</button>` : ''}</div>`;
   document.getElementById('punten').innerHTML = `<h2>Geeft de kast een melding?</h2><div class="meldingen" role="group" aria-label="Melding op de kast">${MELDING.map((m, i) => `<button type="button" data-melding="${i}" aria-expanded="false" aria-controls="melding"><b>${m.k}</b><small>${m.u}</small></button>`).join('')}</div><div id="melding" aria-live="polite" hidden></div><h2>De redox loopt niet op</h2>${PUNTEN.map(kaart).join('')}<h2>De pH daalt niet of klopt niet</h2>${PH.map(kaart).join('')}`;
+  // Woorden die een klant niet hoeft te kennen
+  const WOORDEN = [['Aqua Easy', 'De blauwe kast aan de wand. Hij meet het water en laat de doseerpompen lopen. In Vistapool zie je dezelfde kast op je telefoon.'],
+    ['Redox (rX)', 'Zegt hoe goed het chloor zijn werk doet, in millivolt. Het is dus niet de hoeveelheid chloor.'],
+    ['pH', 'Zegt hoe zuur het water is. Is hij te hoog, dan werkt chloor minder goed.'],
+    ['Alkaliteit (TA)', 'Houdt de pH op zijn plek. De kast meet dit niet, een teststrip wel. TA+ en Alkali-up maken hem hoger.'],
+    ['Doseerpomp (Stenner)', 'Een klein pompje aan de wand dat in korte stukjes chloor of zuur geeft.'],
+    ['Wringslang', 'Het slangetje in de doseerpomp. De rollen drukken er steeds op, dus het slijt.'],
+    ['Injectieventiel', 'Het zwarte stukje op de waterleiding waar het chloor of zuur het water in gaat.'],
+    ['Meetpotje', 'Het potje aan de leiding waar water langs de sensoren stroomt. Daar worden pH en redox gemeten. Monteurs noemen het de Zeliapod.'],
+    ['Automatische bijvulling', 'Het grijze kastje dat vanzelf water bijvult als het te laag staat. Er staat EELS 2006 op.'],
+    ['Sensor (elektrode)', 'Het staafje in het meetpotje dat pH of redox meet. Hij is breekbaar.']];
+  document.getElementById('woorden').innerHTML = WOORDEN.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
   const vak = document.getElementById('melding'), knoppen = [...document.querySelectorAll('[data-melding]')];
   knoppen.forEach((b, i) => b.addEventListener('click', () => {
     const open = b.getAttribute('aria-expanded') !== 'true'; knoppen.forEach(q => q.setAttribute('aria-expanded', q === b && open)); vak.hidden = !open; vak.innerHTML = open ? uitlegMelding(MELDING[i]) : '';
