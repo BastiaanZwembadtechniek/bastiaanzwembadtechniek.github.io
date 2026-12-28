@@ -741,7 +741,10 @@
   const KRAANGEVOLG = k => k.dicht ? 'Er kan nu nergens water door. Doe dit nooit met een draaiende pomp.' : k.fl1 ? 'Er stroomt te weinig water langs de sensoren. De kast geeft FL1 en doseert niet.' : !k.stroom.v ? 'Het water gaat niet meer door de warmtewisselaar en koelt langzaam af.' : k.stroom.v < 0.6 ? 'Er gaat minder water door de warmtewisselaar, dus opwarmen duurt langer.' : k.stroom.z < 0.6 ? 'Er gaat minder water langs de sensoren, dus de meting loopt achter.' : '';
   function draaiKraan(id) {
     const kr = w.s.kr; kr[id] = { 1: 0.5, 0.5: 0, 0: 1 }[kr[id]]; w.s.wisselaar = kr.wIn > 0 && kr.wUit > 0; $('wisselaar').checked = w.s.wisselaar;
-    const t = `${Kranen.LIJST[id][0]}: ${Kranen.WOORD[kr[id]]}. ${KRAANGEVOLG(M.kijk(w))}`; meld(t); $('kr-tekst').textContent = t; teken(true);
+    naKraan(id);
+  }
+  function naKraan(id) {
+    const kr = w.s.kr, t = `${Kranen.LIJST[id][0]}: ${Kranen.WOORD[kr[id]]}. ${KRAANGEVOLG(M.kijk(w))}`; meld(t); $('kr-tekst').textContent = t; teken(true);
   }
   const kraanBij = v => v.target.closest('[data-kr]');
   $('kranen-svg').addEventListener('click', v => { const e = kraanBij(v); if (e) draaiKraan(e.dataset.kr); });
@@ -855,7 +858,13 @@
     fl1: [{ ...BASIS, startCl: .5, kr: { zIn: 0 } }, 0, 'De ingang van het meetpotje staat dicht. Daardoor stroomt er geen water langs de sensoren. Tik op de dichte kraan om hem te openen.', 'kranen'],
     sensor: [{ ...BASIS, startCl: 1, startRedox: 500 }, 0, 'Er zit genoeg chloor in het water, maar de sensor wijst te laag aan. De chloorpomp gaat daardoor te veel doseren.']
   };
+  // Tik op de tekening: open het 3D-model bij het onderdeel dat het dichtst bij je vinger zit
+  const PLEK3D = { kast: [168, 70], vatcl: [276, 45], vatzuur: [334, 45], poscl: [276, 111], poszuur: [334, 111], injcl: [276, 165], injzuur: [334, 165], meet: [129, 154], filter: [81, 175], pomp: [36, 262], wissel: [195, 215], vul: [303, 267] };
+  $('schema').addEventListener('click', e => { const s = $('schema').querySelector('svg'), b = s.getBoundingClientRect(), x = (e.clientX - b.left) / b.width * 400, y = (e.clientY - b.top) / b.height * 408; let best = null, a = 46; for (const n in PLEK3D) { const q = Math.hypot(PLEK3D[n][0] - x, PLEK3D[n][1] - y); if (q < a) { a = q; best = n; } } window.DOEL3D = best; location.hash = '3d'; });
   window.Sim = {
+    // Voor het 3D-model: de stand van nu, en een kraan zetten
+    drie() { const k = M.kijk(w); return { k, d: M.drukken(w.s, k.flow || k.dicht), kr: w.s.kr, gevolg: KRAANGEVOLG(k) }; },
+    kraan(id, v) { const kr = w.s.kr; if (!(id in kr)) return; kr[id] = v; w.s.wisselaar = kr.wIn > 0 && kr.wUit > 0; $('wisselaar').checked = w.s.wisselaar; naKraan(id); },
     toon() { if (!loopt) { loopt = true; vorig = 0; requestAnimationFrame(lus); } teken(true); },
     voorbeeld(n) {
       const [inst, uren, tekst, plek] = VOORBEELD[n]; w = M.nieuw(inst); lijn = n === 'zuur' ? 'Zuur' : 'Cl'; if (n === 'tapiek') M.acties.ta(w); if (['baders', 'slang', 'ventiel'].includes(n)) { M.acties.baders(w); M.acties.baders(w); }
@@ -997,4 +1006,181 @@ ${p.s ? `<button type="button" class="dun" data-voorbeeld="${p.s}">Bekijk dit in
     const open = b.getAttribute('aria-expanded') !== 'true'; knoppen.forEach(q => q.setAttribute('aria-expanded', q === b && open)); vak.hidden = !open; vak.innerHTML = open ? uitlegMelding(MELDING[i]) : '';
   }));
   document.getElementById('contact').textContent = CONTACT ? CONTACT + ' voor een storingsafspraak.' : 'Bel of mail je installateur voor een storingsafspraak.';
+})();
+
+/* Draaibaar 3D-model met waterstroom. Eigen kleine WebGL-tekenaar, zonder 3D-pakket. Het model laadt pas als iemand 3D opent. */
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id), rustig = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let gl, P, K, stukken = [], water = [], klaar = false, bezig = null, aan = false, nat = true, namen = true, kies = null, vorig = 0, tijd = 0, vuil = true;
+  const BEGIN = { doel: [4.2, 1.8, .6], az: -.38, el: .17, d: 9 }, cam = JSON.parse(JSON.stringify(BEGIN)); let naar = null;
+
+  // ---------- Rekenen ----------
+  const maal = (a, b) => { const r = new Float32Array(16); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) for (let k = 0; k < 4; k++) r[i * 4 + j] += b[i * 4 + k] * a[k * 4 + j]; return r; };
+  const min = (a, b) => a.map((x, i) => x - b[i]), plus = (a, b, f = 1) => a.map((x, i) => x + b[i] * f), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], kruis = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], een = a => { const l = Math.hypot(...a) || 1; return a.map(x => x / l); };
+  const klem = (x, a, b) => Math.min(b, Math.max(a, x));
+  const ID = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+  const draaiZ = a => new Float32Array([Math.cos(a), Math.sin(a), 0, 0, -Math.sin(a), Math.cos(a), 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+  let MVP = ID, oog = [0, 0, 0], W = 1, H = 1;
+  function camera() {
+    const c = $('drie-doek'), r = Math.min(2, devicePixelRatio || 1), b = c.clientWidth, h = c.clientHeight; if (c.width !== Math.round(b * r) || c.height !== Math.round(h * r)) { c.width = Math.round(b * r); c.height = Math.round(h * r); } W = b; H = h;
+    const as = b / h, f = 1 / Math.tan(.36), d = cam.d * Math.max(1, 1.07 / as), s = [Math.sin(cam.az) * Math.cos(cam.el), Math.sin(cam.el), Math.cos(cam.az) * Math.cos(cam.el)]; oog = plus(cam.doel, s, d);
+    const z = s, x = een(kruis([0, 1, 0], z)), y = kruis(z, x), V = new Float32Array([x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -dot(x, oog), -dot(y, oog), -dot(z, oog), 1]), n = .1, v = 80;
+    MVP = maal(new Float32Array([f / as, 0, 0, 0, 0, f, 0, 0, as > 1 ? .12 : 0, as > 1 ? -.16 : -.1, (v + n) / (n - v), -1, 0, 0, 2 * v * n / (n - v), 0]), V);
+  }
+  const scherm = p => { const m = MVP, w = m[3] * p[0] + m[7] * p[1] + m[11] * p[2] + m[15]; return [(m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12]) / w * W / 2 + W / 2, H / 2 - (m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13]) / w * H / 2, w]; };
+
+  // ---------- Shaders ----------
+  // soort: 0 gewoon, 1 schaduw op de vloer, 2 schaduw op de wand, 3 onderdeelnummer (om op te tikken). filter: 0 alles, 1 zonder leiding, 2 alleen leiding
+  const VS = `attribute vec3 p, n; attribute vec4 k; attribute vec3 d; uniform mat4 m, w; uniform vec3 lo; uniform float sch, soort, filter; varying vec3 N, O; varying vec4 C; varying vec2 D;
+  void main(){ vec4 q = w * vec4(lo + p * sch, 1.); N = mat3(w) * n; C = k; D = d.xy; const vec3 L = vec3(.36, .72, .6); if (soort > .5 && soort < 1.5) q.xyz = vec3(q.xyz - L * (q.y / L.y)) + vec3(0., .004, 0.); if (soort > 1.5 && soort < 2.5) q.xyz = vec3(q.xyz - L * (q.z / L.z)) + vec3(0., 0., .004); O = q.xyz; gl_Position = m * q; if (filter > .5 && ((filter < 1.5) == (d.z > .5))) gl_Position = vec4(2., 2., 2., 1.); }`;
+  const FS = `precision highp float; varying vec3 N, O; varying vec4 C; varying vec2 D; uniform vec3 oog; uniform float soort, kies, dek;
+  void main(){ if (soort > 2.5) { gl_FragColor = vec4(floor(D.x + .5) / 255., 0., 0., 1.); return; } if (soort > .5) { if (soort < 1.5 ? O.z < 0. : O.y < 0.) discard; gl_FragColor = vec4(.16, .12, .08, .2); return; }
+  vec3 n = normalize(N), v = normalize(oog - O); if (dot(n, v) < 0.) n = -n; vec3 L = normalize(vec3(.36, .72, .6)), h = normalize(L + v), c = C.rgb * C.rgb; float g = D.y / 255., zon = max(dot(n, L), 0.);
+  vec3 a = mix(vec3(.42, .36, .3), vec3(.78, .85, .95), n.y * .5 + .5); c = (c + .014) * (a + zon * vec3(1.25, 1.17, 1.02)); float fr = pow(1. - max(dot(n, v), 0.), 4.); vec3 r = reflect(-v, n); c += mix(vec3(.3, .26, .22), vec3(.85, .92, 1.), smoothstep(-.2, .7, r.y)) * (.035 + .3 * fr) * (.3 + g) + pow(max(dot(n, h), 0.), 12. + 90. * g) * (.1 + .5 * g);
+  if (abs(D.x - kies) < .5) c = mix(c, vec3(1., .55, .12), .28 + .35 * fr); gl_FragColor = vec4(sqrt(c), min(1., C.a + fr * .4 * step(C.a, .95)) * dek); }`;
+  const WVS = `attribute vec3 p, n; attribute float s; uniform mat4 m; varying vec3 N, O; varying float S; void main(){ N = n; O = p; S = s; gl_Position = m * vec4(p, 1.); }`;
+  // Heldere pijlen schuiven met het water mee
+  const WFS = `precision highp float; varying vec3 N, O; varying float S; uniform vec3 oog, kl; uniform float t, dek, gaat; void main(){ vec3 n = normalize(N), v = normalize(oog - O); float r = max(dot(n, v), 0.), x = fract((S - t) * 3.2 + (1. - r) * .42), b = smoothstep(0., .5, x) * smoothstep(1., .9, x) * gaat; vec3 c = kl * (.62 + .38 * r); c = mix(c, vec3(.88, .98, 1.), b * .78); gl_FragColor = vec4(c, dek); }`;
+  const VVS = `attribute vec3 p; uniform mat4 m; varying vec3 O; void main(){ O = p; gl_Position = m * vec4(p, 1.); }`;
+  const VFS = `precision highp float; varying vec3 O; void main(){ bool wand = O.z < .001 && O.y > .001; vec3 c = wand ? vec3(.91, .87, .79) : vec3(.80, .79, .76); if (wand) { float f = abs(fract(O.x / .6) - .5); c *= 1. - .05 * smoothstep(.488, .496, f); c *= .93 + .07 * smoothstep(0., 1.6, O.y); } else c *= .9 + .1 * smoothstep(0., 1.2, O.z); float r = length((O - vec3(4.4, 1.4, .8)) * vec3(.13, .15, .16)); gl_FragColor = vec4(mix(c, vec3(.894, .929, .929), smoothstep(.55, 1.05, r)), 1.); }`;
+  const prog = (v, f) => { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const q = gl.createShader(t); gl.shaderSource(q, s); gl.compileShader(q); if (!gl.getShaderParameter(q, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(q)); gl.attachShader(p, q); } gl.linkProgram(p); const u = {}, a = {}; for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p, i).name; u[n] = gl.getUniformLocation(p, n); } for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_ATTRIBUTES); i++) { const n = gl.getActiveAttrib(p, i).name; a[n] = gl.getAttribLocation(p, n); } return { p, u, a }; };
+  const buf = (d, t = gl.ARRAY_BUFFER) => { const b = gl.createBuffer(); gl.bindBuffer(t, b); gl.bufferData(t, d, gl.STATIC_DRAW); return b; };
+
+  // ---------- Model uitpakken ----------
+  async function haal() {
+    let d; if (window.MODEL3D_DATA) d = Uint8Array.from(atob(window.MODEL3D_DATA), c => c.charCodeAt(0)).buffer; else { const r = await fetch(window.MODEL3D || 'beeld/model3d.bin'); if (!r.ok) throw Error('laden'); d = await r.arrayBuffer(); }
+    const b = new Uint8Array(d); if (b[0] !== 31 || b[1] !== 139) return b; if (!window.DecompressionStream) throw Error('oud');
+    return new Uint8Array(await new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+  }
+  function pakUit(b) {
+    const l = new DataView(b.buffer).getUint32(0, true); K = JSON.parse(new TextDecoder().decode(b.subarray(4, 4 + l))); const n = K.n; let o = 4 + l; const kol = m => b.subarray(o, o += m), A = new ArrayBuffer(n * 20), u16 = new Uint16Array(A), i8 = new Int8Array(A), u8 = new Uint8Array(A);
+    for (let c = 0; c < 3; c++) { const lo = kol(n), hi = kol(n); let p = 0; for (let i = 0; i < n; i++) { const z = lo[i] | hi[i] << 8; p = (p + ((z >> 1) ^ -(z & 1))) & 65535; u16[i * 10 + c] = p; } }
+    for (let c = 0; c < 3; c++) { const q = kol(n); for (let i = 0; i < n; i++) i8[i * 20 + 6 + c] = q[i]; }
+    const mat = K.mats.map(([h, a, r, m, pvc]) => [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4), 16), Math.round(a * 255), Math.round((m > .5 ? 1 : 1 - r) * 255), pvc]), qm = kol(n), qd = kol(n);
+    for (let i = 0; i < n; i++) { const m = mat[qm[i]], a = i * 20; u8[a + 12] = m[0]; u8[a + 13] = m[1]; u8[a + 14] = m[2]; u8[a + 15] = m[3]; u8[a + 9] = qd[i]; u8[a + 10] = m[4]; u8[a + 11] = m[5] && K.buis[qd[i]] ? 1 : 0; }
+    const I = new Uint32Array(K.i), x = kol(K.i), y = kol(K.i), z = kol(K.i); let p = 0; for (let i = 0; i < K.i; i++) { const q = x[i] | y[i] << 8 | z[i] << 16; p += q & 1 ? -((q + 1) >> 1) : q >> 1; I[i] = p; }
+    const vb = buf(A), ib = buf(I, gl.ELEMENT_ARRAY_BUFFER); let v = 0, q = 0; for (const s of K.stuk) { stukken.push({ ...s, vb, ib, van: v * 20, bij: q * 4, stand: null }); v += s.v; q += s.i; }
+  }
+
+  // ---------- Water: een buisje door elke leiding ----------
+  // Bij elk stuk hoort een plek in het rekenmodel: welk deel van het water, en welke druk
+  const TAK = i => i === 0 ? ['a', 'zuig'] : i === 1 ? ['b', 'zuig'] : i === 2 ? ['a', 'zuig'] : i < 5 || i === 12 ? [1, 'zuig'] : [5, 6, 13, 14, 15].includes(i) ? [1, 'pomp'] : [7, 18].includes(i) ? [1, 'filter'] : i === 17 ? ['zb', 'filter'] : [19, 20, 21].includes(i) ? ['z', 'zelia'] : [8, 16, 22].includes(i) ? [1, 'zelia'] : i === 23 ? ['vb', 'wissel'] : [25, 26, 27].includes(i) ? ['v', 'wissel'] : [1, 'wissel'];
+  function buisjes() {
+    const R = .046, N = 12; let basis = 0;
+    K.water.forEach((q, nr) => {
+      let p = q.p.filter((a, i) => !i || Math.hypot(...min(a, q.p[i - 1])) > .001); if (p.length < 2) return; const r = [p[0]];
+      for (let i = 1; i < p.length - 1; i++) { const a = min(p[i - 1], p[i]), c = min(p[i + 1], p[i]), s = Math.min(.09, Math.hypot(...a) / 2, Math.hypot(...c) / 2), A = plus(p[i], een(a), s), C = plus(p[i], een(c), s); for (let t = 0; t <= 5; t++) { const f = t / 5; r.push([0, 1, 2].map(j => (1 - f) ** 2 * A[j] + 2 * f * (1 - f) * p[i][j] + f * f * C[j])); } } r.push(p[p.length - 1]);
+      const V = [], I = []; let s = 0, u = null; r.forEach((c, i) => { const t = een(min(r[Math.min(i + 1, r.length - 1)], r[Math.max(0, i - 1)])); if (i) s += Math.hypot(...min(c, r[i - 1])); u = u ? een(plus(u, t, -dot(u, t))) : een(kruis(t, Math.abs(t[1]) > .8 ? [1, 0, 0] : [0, 1, 0])); const w = kruis(t, u); for (let k = 0; k <= N; k++) { const h = k / N * Math.PI * 2, n = [0, 1, 2].map(j => u[j] * Math.cos(h) + w[j] * Math.sin(h)); V.push(...plus(c, n, R), ...n, s); } if (i) for (let k = 0; k < N; k++) { const a = (i - 1) * (N + 1) + k, b = a + N + 1; I.push(a, b, a + 1, a + 1, b, b + 1); } });
+      water.push({ v: buf(new Float32Array(V)), i: buf(new Uint16Array(I), gl.ELEMENT_ARRAY_BUFFER), n: I.length, tak: TAK(nr), s: 0 }); basis++;
+    });
+  }
+
+  // ---------- Tekenen ----------
+  let vloer, tik;
+  function zetPunt(q, a) { gl.bindBuffer(gl.ARRAY_BUFFER, q.vb); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, q.ib); const z = (n, g, t, norm, o) => { if (a[n] == null) return; gl.enableVertexAttribArray(a[n]); gl.vertexAttribPointer(a[n], g, t, norm, 20, q.van + o); }; z('p', 3, gl.UNSIGNED_SHORT, false, 0); z('n', 3, gl.BYTE, true, 6); z('k', 4, gl.UNSIGNED_BYTE, true, 12); z('d', 3, gl.UNSIGNED_BYTE, false, 9); }
+  const uitZet = a => Object.values(a).forEach(x => gl.disableVertexAttribArray(x));
+  function hendelStand(s, dt, kr) { const v = kr[s.d] ?? 1, doel = (v - 1) * Math.PI / 2; if (s.stand == null || rustig) s.stand = doel; else if (Math.abs(s.stand - doel) > .002) { s.stand += (doel - s.stand) * Math.min(1, dt * 9); vuil = true; } return maal(new Float32Array(s.m), draaiZ(s.stand - s.z)); }
+  function model(soort, filter, dek, welk) {
+    const { p, u, a } = P.m; gl.useProgram(p); gl.uniformMatrix4fv(u.m, false, MVP); gl.uniform3fv(u.lo, K.lo); gl.uniform1f(u.sch, K.sch); gl.uniform1f(u.soort, soort); gl.uniform1f(u.filter, filter); gl.uniform3fv(u.oog, oog); gl.uniform1f(u.kies, kies == null ? -9 : kies); gl.uniform1f(u.dek, dek);
+    // elk stuk heeft een eigen telling van punten, dus elk stuk krijgt zijn eigen begin
+    for (const s of stukken) { if (welk && !welk(s)) continue; gl.uniformMatrix4fv(u.w, false, s.w || ID); zetPunt(s, a); gl.drawElements(gl.TRIANGLES, s.i, gl.UNSIGNED_INT, s.bij); } uitZet(a);
+  }
+  const kleur = p => p < 0 ? [.52, .3, .68] : [[.2, .66, .9], [.05, .2, .55]].reduce((a, b) => a.map((x, i) => x + (b[i] - x) * Math.min(1, p / 1.2)));
+  function beeld(dt) {
+    camera(); const st = window.Sim.drie(), { d, k } = st; gl.viewport(0, 0, gl.canvas.width, gl.canvas.height); gl.clearColor(.894, .929, .929, 1); gl.clearStencil(0); gl.depthMask(true); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+    for (const s of stukken) if (s.naam === 'kraan') s.w = hendelStand(s, dt, st.kr);
+    { const { p, u, a } = P.v; gl.useProgram(p); gl.uniformMatrix4fv(u.m, false, MVP); gl.bindBuffer(gl.ARRAY_BUFFER, vloer); gl.enableVertexAttribArray(a.p); gl.vertexAttribPointer(a.p, 3, gl.FLOAT, false, 0, 0); gl.drawArrays(gl.TRIANGLES, 0, 12); uitZet(a); }
+    // schaduw: elk punt van de vloer hooguit 1 keer donkerder
+    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.enable(gl.STENCIL_TEST); gl.stencilFunc(gl.EQUAL, 0, 255); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR); gl.depthMask(false); const dicht = s => s.naam !== 'glas'; model(1, 0, 1, dicht); model(2, 0, 1, dicht); gl.disable(gl.STENCIL_TEST); gl.disable(gl.BLEND); gl.depthMask(true);
+    if (!nat) { model(0, 0, 1, dicht); }
+    else {
+      const deel = { 1: 1, a: d.deel1 * 2, b: (1 - d.deel1) * 2, z: d.deelZ, zb: 1 - d.deelZ, v: d.deelV, vb: 1 - d.deelV }, loopt = k.flow && !k.dicht, { p, u, a } = P.w; gl.useProgram(p); gl.uniformMatrix4fv(u.m, false, MVP); gl.uniform3fv(u.oog, oog); gl.uniform1f(u.dek, 1);
+      for (const q of water) { const m = loopt ? d.m3 * deel[q.tak[0]] * (q.tak[0] === 'a' || q.tak[0] === 'b' ? .5 : 1) : 0; q.s = (q.s + dt * Math.min(1.6, m * .09)) % 1000; if (m > .01 && !rustig) vuil = true; gl.uniform1f(u.t, q.s); gl.uniform1f(u.gaat, m > .01 ? 1 : 0); gl.uniform3fv(u.kl, m > .01 ? kleur(d.druk[q.tak[1]]) : [.42, .55, .6]); gl.bindBuffer(gl.ARRAY_BUFFER, q.v); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, q.i); const z = (n, g, o) => { gl.enableVertexAttribArray(a[n]); gl.vertexAttribPointer(a[n], g, gl.FLOAT, false, 28, o); }; z('p', 3, 0); z('n', 3, 12); z('s', 1, 24); gl.drawElements(gl.TRIANGLES, q.n, gl.UNSIGNED_SHORT, 0); } uitZet(a);
+      model(0, 1, 1, dicht);
+      // leiding als glas: eerst alleen de diepte, dan 1 laag kleur
+      gl.colorMask(false, false, false, false); model(0, 2, 1, dicht); gl.colorMask(true, true, true, true); gl.enable(gl.BLEND); gl.depthFunc(gl.LEQUAL); model(0, 2, .3, dicht); gl.disable(gl.BLEND); gl.depthFunc(gl.LESS);
+    }
+    gl.enable(gl.BLEND); gl.depthMask(false); model(0, 0, 1, s => s.naam === 'glas'); gl.depthMask(true); gl.disable(gl.BLEND);
+  }
+  // Welk onderdeel zit er onder je vinger? Een kraan in de buurt gaat voor, die is klein
+  function prik(x, y) {
+    const r = gl.canvas.width / W, w = gl.canvas.width, h = gl.canvas.height; if (!tik || tik.w !== w || tik.h !== h) { if (tik) { gl.deleteFramebuffer(tik.f); gl.deleteTexture(tik.t); gl.deleteRenderbuffer(tik.z); } const f = gl.createFramebuffer(), t = gl.createTexture(), z = gl.createRenderbuffer(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); gl.bindRenderbuffer(gl.RENDERBUFFER, z); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, z); tik = { f, t, z, w, h }; }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, tik.f); gl.viewport(0, 0, w, h); gl.clearColor(1, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.disable(gl.BLEND); model(3, 0, 1);
+    const m = Math.round(14 * r), g = m * 2 + 1, px = new Uint8Array(g * g * 4); gl.readPixels(Math.round(x * r) - m, Math.round(h - y * r) - m, g, g, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    let best = null, af = 1e9; for (let j = 0; j < g; j++) for (let i = 0; i < g; i++) { const n = px[(j * g + i) * 4], e = K.delen[n]; if (!e || e.n === 'leiding' || !INFO[e.n] && !Kranen.LIJST[e.n]) continue; const a = Math.hypot(i - m, j - m) + (Kranen.LIJST[e.n] ? 0 : m); if (a < af) { af = a; best = n; } } return best;
+  }
+
+  // ---------- Uitleg per onderdeel ----------
+  const g1 = (x, n = 1) => x.toFixed(n).replace('.', ',');
+  const INFO = {
+    pomp: ['Filterpomp', 'Zuigt water uit de whirlpool en duwt het door het filter en de leidingen.', (k, d) => k.dicht ? 'Draait tegen een dichte leiding' : k.flow ? `Draait, ongeveer ${g1(d.m3)} m³ per uur` : 'Staat uit'],
+    filter: ['Filter', 'Houdt vuil tegen in een laag filtermateriaal.', (k, d) => k.spoelt ? 'Wordt schoongespoeld' : `Druk ongeveer ${g1(Math.max(0, d.druk.pomp), 2)} bar`],
+    klep: ['Terugspoelklep', 'Laat het water af en toe andersom door het filter lopen. Zo spoelt het vuil naar het riool.'],
+    comp: ['Compressor', 'Geeft perslucht om de terugspoelklep om te zetten.'],
+    terug: ['Terugslagklep', 'Laat het water maar één kant op stromen.'],
+    meet: ['Meetpotje', 'Hier stroomt water langs de sensoren die pH en redox meten. Te weinig stroming geeft de melding FL1.', (k, d) => k.fl1 ? 'Te weinig stroming: FL1' : k.flow ? 'Er stroomt genoeg water langs' : 'Geen stroming'],
+    wissel: ['Warmtewisselaar', 'Geeft warmte af aan het water. De bypass laat een deel erlangs lopen.', k => `Water ${g1(k.T)} °C`],
+    kast: ['Aqua Easy', 'Meet het water en laat de doseerpompen lopen.', k => `pH ${g1(k.mPh)} en redox ${Math.round(k.mRedox)} mV`],
+    vul: ['Automatische bijvulling', 'Vult vanzelf water bij als het te laag staat.', k => `Niveau ${k.eels}`],
+    vatcl: ['Chloorvat', 'Voorraad chloor. Maak het vat niet open, en meng chloor nooit met zuur.', k => `Nog ongeveer ${Math.round(k.kracht * 100)}% van zijn kracht`],
+    vatzuur: ['Zuurvat', 'Voorraad zuur. Maak het vat niet open, en meng zuur nooit met chloor.'],
+    poscl: ['Doseerpomp voor chloor', 'Knijpt in een slangetje en geeft zo kleine beetjes chloor.', k => k.clPomp ? 'Doseert nu chloor' : 'Wacht'],
+    poszuur: ['Doseerpomp voor zuur', 'Knijpt in een slangetje en geeft zo kleine beetjes zuur.', k => k.zuurPomp ? 'Doseert nu zuur' : 'Wacht'],
+    injcl: ['Hier komt het chloor erin', 'Dit ventiel kan verkalken. Dan komt er te weinig chloor in het water.'],
+    injzuur: ['Hier komt het zuur erin', 'Het zuur mengt hier met het water dat langsstroomt.'],
+    zp: ['Kraan vóór de pomp', 'Sluit de zuigleiding af bij onderhoud. In de simulator blijft hij open.']
+  };
+  const NAAM = { pomp: 'Pomp', filter: 'Filter', meet: 'Meetpotje', wissel: 'Warmtewisselaar', kast: 'Aqua Easy', vatcl: 'Chloor', vatzuur: 'Zuur', vul: 'Bijvullen' };
+  const midden = n => { const e = K.delen.find(q => q.n === n); return e.lo.map((x, i) => (x + e.hi[i]) / 2); };
+  let html = '';
+  function kaart() {
+    const st = window.Sim.drie(), { k, d, kr } = st, n = kies == null ? null : K.delen[kies].n, L = Kranen.LIJST; let h;
+    if (!n) h = `<h2>${k.dicht ? 'Er kan geen water stromen' : k.fl1 ? 'Te weinig stroming: FL1' : k.flow ? 'Zo stroomt het water' : 'Het filter staat stil'}</h2><p>${k.dicht ? `${Object.keys(kr).filter(x => kr[x] === 0).map(x => L[x][0]).join(' en ') || 'Een kraan'}: dicht. Tik op die kraan om hem te openen. Doe dit in het echt nooit met een draaiende pomp.` : `Tik op een onderdeel of een kraan.${k.flow ? ` Er stroomt nu ongeveer ${g1(d.m3)} m³ per uur. Paars water wordt aangezogen, blauw water wordt weggeduwd.` : ''}`}</p>`;
+    else if (L[n]) h = `<h2>${L[n][0]}</h2><p>${st.gevolg || 'Staat de hendel in de lengte van de buis, dan is de kraan open.'}</p><div class="keus" role="group" aria-label="Stand van de kraan">${[[1, 'Open'], [.5, 'Half'], [0, 'Dicht']].map(([v, t]) => `<button type="button" data-kstand="${v}" aria-pressed="${kr[n] === v}">${t}</button>`).join('')}</div>`;
+    else { const [t, u, f] = INFO[n]; h = `<h2>${t}</h2>${f ? `<p class="nu3">${f(k, d)}</p>` : ''}<p>${u}</p>`; }
+    if (h !== html) { html = h; $('drie-kaart').innerHTML = h; } $('drie-heel').hidden = !n && !afwijkend();
+  }
+  const afwijkend = () => Math.abs(cam.d - BEGIN.d) > .4 || Math.hypot(...min(cam.doel, BEGIN.doel)) > .3 || Math.abs(cam.az - BEGIN.az) > .1;
+  function labels() {
+    const h = $('drie-namen'); h.hidden = !namen; if (!namen) return; if (!h.children.length) h.innerHTML = Object.entries(NAAM).map(([k, t]) => `<span data-l="${k}">${t}</span>`).join(''); const vol = [];
+    for (const e of h.children) { const q = K.delen.find(x => x.n === e.dataset.l), p = midden(q.n); p[1] = q.hi[1] + .1; const [x, y, w] = scherm(p), b = e.offsetWidth / 2 || 30; let zicht = w > .2 && x > b && x < W - b && y > 14 && y < H; if (zicht && vol.some(v => Math.abs(v[0] - x) < v[2] + b + 4 && Math.abs(v[1] - y) < 24)) zicht = false; if (zicht) vol.push([x, y, b]); e.style.opacity = zicht ? 1 : 0; e.style.transform = `translate(${(x - b).toFixed(1)}px,${(y - 24).toFixed(1)}px)`; }
+  }
+  function kiesDeel(n, heen = true) { kies = n; vuil = true; if (n != null && heen) { const e = K.delen[n], g = Math.hypot(...min(e.hi, e.lo)); naar = { doel: e.lo.map((x, i) => (x + e.hi[i]) / 2), d: klem(g * 2.2, 2.6, 5.5), az: klem(cam.az, -.7, .7), el: klem(cam.el, .08, .45) }; } html = ''; kaart(); }
+
+  // ---------- Bedienen ----------
+  const vingers = new Map(); let start = null, knijp = null, schuif = 0;
+  function luister(c) {
+    c.addEventListener('pointerdown', e => { c.setPointerCapture(e.pointerId); vingers.set(e.pointerId, [e.clientX, e.clientY]); naar = null; if (vingers.size === 1) { start = [e.clientX, e.clientY]; schuif = 0; } knijp = null; });
+    c.addEventListener('pointermove', e => {
+      const o = vingers.get(e.pointerId); if (!o) return; const n = [e.clientX, e.clientY], dx = n[0] - o[0], dy = n[1] - o[1]; schuif += Math.hypot(dx, dy); vingers.set(e.pointerId, n); vuil = true;
+      if (vingers.size === 1 && !e.shiftKey && !(e.buttons & 2)) { cam.az = klem(cam.az - dx * .006, -1.45, 1.45); cam.el = klem(cam.el + dy * .005, -.02, 1.35); return; }
+      if (vingers.size > 1) { const [a, b] = [...vingers.values()], l = Math.hypot(a[0] - b[0], a[1] - b[1]); if (knijp) cam.d = klem(cam.d * knijp / l, 1.6, 13); knijp = l; }
+      const f = cam.d * .0011 / Math.max(1, vingers.size), r = [Math.cos(cam.az), 0, -Math.sin(cam.az)]; cam.doel = plus(plus(cam.doel, r, -dx * f), [0, 1, 0], dy * f).map((x, i) => klem(x, [0, 0, 0][i], [9, 4, 2.4][i]));
+    });
+    const los = e => { if (!vingers.delete(e.pointerId)) return; knijp = null; if (e.type === 'pointerup' && !vingers.size && start && schuif < 9) { const b = c.getBoundingClientRect(), n = prik(e.clientX - b.left, e.clientY - b.top); kiesDeel(n, n != null); } vuil = true; }; c.addEventListener('pointerup', los); c.addEventListener('pointercancel', los);
+    c.addEventListener('wheel', e => { e.preventDefault(); naar = null; cam.d = klem(cam.d * Math.exp(e.deltaY * .001), 1.6, 13); vuil = true; }, { passive: false }); c.addEventListener('contextmenu', e => e.preventDefault());
+    c.addEventListener('keydown', e => { const t = { ArrowLeft: ['az', -.12], ArrowRight: ['az', .12], ArrowUp: ['el', .08], ArrowDown: ['el', -.08], '+': ['d', -.6], '-': ['d', .6] }[e.key]; if (!t) return; e.preventDefault(); naar = null; cam[t[0]] = klem(cam[t[0]] + t[1], ...{ az: [-1.45, 1.45], el: [-.02, 1.35], d: [1.6, 13] }[t[0]]); vuil = true; });
+    c.addEventListener('webglcontextlost', e => { e.preventDefault(); klaar = false; bezig = null; stukken = []; water = []; tik = null; gl = null; if (aan) meldFout('Het 3D-beeld is gestopt. Ververs de pagina.'); });
+    $('drie-water').addEventListener('change', e => { nat = e.target.checked; vuil = true; }); $('drie-labels').addEventListener('change', e => { namen = e.target.checked; vuil = true; });
+    $('drie-heel').addEventListener('click', () => { kiesDeel(null); naar = JSON.parse(JSON.stringify(BEGIN)); });
+    $('drie-kaart').addEventListener('click', e => { const b = e.target.closest('[data-kstand]'); if (!b) return; const v = b.dataset.kstand; window.Sim.kraan(K.delen[kies].n, +v); vuil = true; html = ''; kaart(); $('drie-kaart').querySelector(`[data-kstand="${v}"]`)?.focus(); });
+  }
+  function lus(t) {
+    if (!aan || !klaar) return; const dt = Math.min(.05, (t - vorig) / 1000 || 0); vorig = t;
+    if (naar) { const f = rustig ? 1 : 1 - Math.exp(-dt * 5); let rest = 0; cam.doel = cam.doel.map((x, i) => { rest += Math.abs(naar.doel[i] - x); return x + (naar.doel[i] - x) * f; }); for (const q of ['az', 'el', 'd']) { rest += Math.abs(naar[q] - cam[q]); cam[q] += (naar[q] - cam[q]) * f; } if (rest < .004) naar = null; vuil = true; }
+    if (vuil || gl.canvas.clientWidth !== W || gl.canvas.clientHeight !== H) { vuil = false; beeld(dt); labels(); } if (t - tijd > 300) { tijd = t; kaart(); if (!vuil && nat) vuil = true; } requestAnimationFrame(lus);
+  }
+  const meldFout = t => { const e = $('drie-laadt'); e.textContent = t; e.hidden = false; };
+  async function laad() {
+    const c = $('drie-doek'); gl = c.getContext('webgl', { antialias: true, stencil: true, alpha: false, powerPreference: 'high-performance' }); if (!gl || !gl.getExtension('OES_element_index_uint')) throw Error('oud');
+    P = { m: prog(VS, FS), w: prog(WVS, WFS), v: prog(VVS, VFS) }; pakUit(await haal()); buisjes(); const a = -16, b = 26, h = 14; vloer = buf(new Float32Array([a, 0, 0, b, 0, 0, b, 0, h, a, 0, 0, b, 0, h, a, 0, h, a, 0, 0, b, 0, 0, b, h, 0, a, 0, 0, b, h, 0, a, h, 0])); if (!c.dataset.klaar) { c.dataset.klaar = 1; luister(c); } klaar = true;
+  }
+  window.Drie = {
+    async open(doel) {
+      aan = true; vuil = true; if (!klaar) { meldFout('Het 3D-model laadt'); try { await (bezig ||= laad()); } catch (e) { bezig = null; meldFout(e.message === 'oud' ? 'Dit toestel kan het 3D-model niet tonen. De tekening in de simulator werkt wel.' : 'Laden lukt niet. Controleer je internet en probeer het opnieuw.'); if (e.message !== 'oud' && e.message !== 'laden') console.error(e); return; } }
+      $('drie-laadt').hidden = true; if (!aan) return; kies = null; Object.assign(cam, JSON.parse(JSON.stringify(BEGIN))); naar = null; const n = doel ? K.delen.findIndex(q => q.n === doel) : -1; if (n >= 0) kiesDeel(n); else { html = ''; kaart(); } vorig = performance.now(); requestAnimationFrame(lus);
+    },
+    dicht() { aan = false; }
+  };
 })();

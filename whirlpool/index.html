@@ -12,8 +12,8 @@
 <meta property="og:image" content="https://bastiaanzwembadtechniek.github.io/whirlpool/voorbeeld.jpg">
 <meta name="description" content="Zie wat er in het water van een whirlpool gebeurt, en hoe de Aqua Easy daarop reageert.">
 <link rel="icon" href="data:,">
-<link rel="preload" as="image" type="image/webp" fetchpriority="high" href="staand.webp?43812670" media="(max-width: 759.98px)">
-<link rel="preload" as="image" type="image/webp" fetchpriority="high" href="breed.webp?43812670" media="(min-width: 760px)">
+<link rel="preload" as="image" type="image/webp" fetchpriority="high" href="staand.webp?209f9ea3" media="(max-width: 759.98px)">
+<link rel="preload" as="image" type="image/webp" fetchpriority="high" href="breed.webp?209f9ea3" media="(min-width: 760px)">
 <style>
 :root{--inkt:#10303b;--zacht:#4c666f;--vlak:#e4eded;--kaart:#fbfdfd;--lijn:#c3d2d4;--kast:#1c63a8;--donker:#0d3340;--accent:#0f6f82;--goed:#17694a;--let:#8a5200;--fout:#ab2a20}
 *{box-sizing:border-box}
@@ -157,6 +157,14 @@ section[data-vouw]{padding-block:8px!important}section[data-vouw]:has(.vouw[open
 @media(max-width:380px){[data-niveau="2"] .water dd,[data-niveau="3"] .water dd{font-size:.98rem}.water dd small{font-size:.66rem}}
 #norm{margin-top:12px;font-size:1rem}
 .veilig{background:#fcebe8;border:1px solid #dd9d96;border-radius:10px;padding:11px 13px;margin:12px 0;font-size:1rem;line-height:1.45;color:#5c1a12}.veilig[hidden]{display:none}.uitleg .veilig{margin:0 0 12px}
+/* 3D-model */
+#scherm-3d{position:fixed;inset:0;background:#e4eded;overflow:hidden;outline:0}#scherm-3d[hidden]{display:none}#drie-doek{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}#drie-doek:active{cursor:grabbing}
+#drie-laadt{position:absolute;inset:40% 24px auto;text-align:center;font-size:1.1rem}
+#drie-namen{position:absolute;inset:0;pointer-events:none;overflow:hidden}#drie-namen span{position:absolute;left:0;top:0;background:#0d3340e0;color:#fff;font-size:.85rem;line-height:1.25;padding:2px 8px;border-radius:6px;white-space:nowrap;transition:opacity .15s}
+.drie-boven{position:absolute;left:0;right:0;top:0;display:flex;gap:8px;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 12px 10px;pointer-events:none}.drie-boven>*{pointer-events:auto;min-height:46px;display:flex;align-items:center;gap:8px;padding:0 14px;border-radius:10px;background:var(--donker);color:#fff;text-decoration:none;cursor:pointer}.drie-boven a{margin-right:auto;font-weight:650}.drie-boven input{width:20px;height:20px;accent-color:#5bb7cc}
+.drie-onder{position:absolute;left:0;right:0;bottom:0;max-width:520px;padding:0 12px calc(12px + env(safe-area-inset-bottom));pointer-events:none}.drie-onder>*{pointer-events:auto}#drie-kaart{background:var(--kaart);border-radius:14px 14px 0 0;padding:14px 16px 4px}#drie-kaart h2{font-size:1.15rem;margin:0 0 4px}#drie-kaart .keus{margin-top:10px}#drie-kaart .nu3{font-weight:650;color:var(--accent)}.drie-tip{background:var(--kaart);border-radius:0 0 14px 14px;padding:4px 16px 12px;font-size:.88rem;color:var(--zacht)}#drie-heel{min-height:44px;padding:0 14px;border:0;border-radius:10px;background:var(--donker);color:#fff;margin-bottom:8px}#drie-heel[hidden]{display:none}
+.naar3d{display:flex;align-items:center;justify-content:center;min-height:46px;margin-top:12px;border-radius:10px;background:var(--accent);color:#fff;font-weight:650;text-decoration:none;text-align:center;padding:8px 12px}#schema svg{cursor:pointer}
+@media(min-width:800px){.drie-onder{left:auto;right:0;width:400px}}
 </style>
 </head>
 <body data-scherm="start" data-niveau="1">
@@ -166,7 +174,7 @@ section[data-vouw]{padding-block:8px!important}section[data-vouw]:has(.vouw[open
     <div class="heldtekst">
       <h1>Zo werkt jouw whirlpool</h1>
       <p>Probeer uit wat er met pH en redox gebeurt. Je verandert hier niets aan je echte whirlpool.</p>
-      <div class="wegen"><a class="weg hoofd" href="#simulator">Start de simulator</a><a class="weg" href="#hulp">Twijfels over redox of pH?<small>Of een melding: FL1, FL2, TNK of AL3</small></a></div>
+      <div class="wegen"><a class="weg hoofd" href="#simulator">Start de simulator</a><a class="weg" href="#3d">Bekijk hem in 3D<small>Draai hem rond en zie het water stromen</small></a><a class="weg" href="#hulp">Twijfels over redox of pH?<small>Of een melding: FL1, FL2, TNK of AL3</small></a></div>
     </div>
     <label class="draai"><span>Draai de installatie</span><input type="range" id="draai" min="0" max="28" step="any" value="14"></label>
   </div>
@@ -183,6 +191,13 @@ section[data-vouw]{padding-block:8px!important}section[data-vouw]:has(.vouw[open
 </div>
 
 <div class="scherm" id="scherm-laadt" tabindex="-1" hidden><p class="laadt" role="status">Even laden</p></div>
+<div class="scherm" id="scherm-3d" tabindex="-1" hidden>
+  <canvas id="drie-doek" tabindex="0" role="img" aria-label="Draaibaar 3D-model van de installatie. Draai met de pijltjestoetsen, zoom met plus en min."></canvas>
+  <div id="drie-namen" aria-hidden="true"></div>
+  <p id="drie-laadt" role="status" hidden></p>
+  <div class="drie-boven"><a href="#start" id="drie-terug">Terug</a><label><input type="checkbox" id="drie-water" checked>Water</label><label><input type="checkbox" id="drie-labels" checked>Namen</label></div>
+  <div class="drie-onder"><button type="button" id="drie-heel" hidden>Hele installatie</button><div id="drie-kaart" aria-live="polite"></div><p class="drie-tip">Draai met 1 vinger, zoom en schuif met 2. Dit is een nabootsing: je echte kranen veranderen niet.</p></div>
+</div>
 <div class="scherm" id="scherm-hulp" tabindex="-1" hidden>
   <header class="kop"><h1>Twijfels over redox of pH?</h1><nav><a href="#start">Installatie</a><a href="#simulator">Simulator</a></nav></header>
   <div class="hulpvak">
@@ -265,6 +280,7 @@ section[data-vouw]{padding-block:8px!important}section[data-vouw]:has(.vouw[open
     <section style="order:3" class="schemablok">
       <h2>De installatie</h2>
       <div id="schema"></div>
+      <a class="naar3d" href="#3d">Bekijk in 3D, met stromend water</a>
       <ul class="status" id="status" data-vanaf="2"></ul>
     </section>
 
@@ -281,6 +297,7 @@ section[data-vouw]{padding-block:8px!important}section[data-vouw]:has(.vouw[open
       <h2>Stand van de kranen</h2>
       <p class="noot onder">Tik op een kraan: open, half, dicht. Staat de rode hendel in de lengte van de buis, dan is de kraan open.</p>
       <label class="schuif"><input type="checkbox" id="kr-water"><span>Laat de waterstroom en de druk zien</span></label>
+      <a class="naar3d" href="#3d">Zet de kranen in het 3D-model</a>
       <div id="kranen-svg"></div>
       <p><b id="kr-stroom"></b></p>
       <div id="kr-uitleg" hidden><p class="drukleg"><i></i><span>zuigt</span><i></i><span>weinig druk</span><i></i><span>veel druk</span></p><p id="kr-manometer"></p><p class="noot">De strepen lopen met het water mee: hoe sneller, hoe meer water. De druk en de hoeveelheid water zijn geschat en niet gemeten.</p></div><p id="kr-tekst" aria-live="polite"></p>
@@ -335,7 +352,7 @@ section[data-vouw]{padding-block:8px!important}section[data-vouw]:has(.vouw[open
 <aside class="beta"><b>Dit is een bètatest</b>
 <p>Deze pagina is gemaakt door Bastiaan, als proef. We willen weten of een hulpmiddel als dit kan helpen bij een storing in de waterkwaliteit of de meting.</p>
 <p>De uitkomsten zijn schattingen en vervangen geen watermeting of advies van een monteur. Er kunnen geen rechten aan worden ontleend. Waterstijl en de maker zijn niet aansprakelijk voor schade of problemen door het gebruik van deze pagina. Twijfel je? Neem dan eerst contact op.</p></aside>
-<script>window.VERSIE='?43812670';window.DELEN=['alles'];window.BUNDEL={"staand": ["staand.bin?43812670", [40740, 41638, 42100, 42726, 42998, 43768, 44170, 44238, 44834, 45774, 46604, 46678, 46858, 47614, 47670, 47872, 48252, 48564, 48756, 50098, 50400, 49668, 49896, 50186, 50608, 50504, 51568, 51778, 51438]], "breed": ["breed.bin?43812670", [50256, 51090, 50952, 51730, 52928, 53700, 53286, 54018, 54726, 55968, 56974, 57670, 58256, 58720, 59358, 60974, 61586, 61126, 61144, 61772, 61716, 61348, 61762, 61402, 61560, 61858, 61718, 61968, 62282]]};window.BEELDEN=s=>s+'.webp?43812670';</script>
+<script>window.VERSIE='?209f9ea3';window.DELEN=['alles'];window.MODEL3D='model3d.bin?209f9ea3';window.BUNDEL={"staand": ["staand.bin?209f9ea3", [40740, 41638, 42100, 42726, 42998, 43768, 44170, 44238, 44834, 45774, 46604, 46678, 46858, 47614, 47670, 47872, 48252, 48564, 48756, 50098, 50400, 49668, 49896, 50186, 50608, 50504, 51568, 51778, 51438]], "breed": ["breed.bin?209f9ea3", [50256, 51090, 50952, 51730, 52928, 53700, 53286, 54018, 54726, 55968, 56974, 57670, 58256, 58720, 59358, 60974, 61586, 61126, 61144, 61772, 61716, 61348, 61762, 61402, 61560, 61858, 61718, 61968, 62282]]};window.BEELDEN=s=>s+'.webp?209f9ea3';</script>
 <script>
 /* Landingspagina: draaibaar 3D-beeld en wisselen tussen start, simulator en hulp. */
 (function () {
@@ -346,7 +363,7 @@ section[data-vouw]{padding-block:8px!important}section[data-vouw]:has(.vouw[open
   let soort = '', nu = 14, getekend = '', zelf = rustig, grijp = null, richting = 1, vorig = 0, klaar = 0;
 
   // Eerst staat het beginscherm er. Daarna komen op de achtergrond de simulator en de overige 3D-beelden.
-  const DELEN = window.DELEN || ['model', 'uitleg', 'detail', 'kranen', 'app', 'hulp'];
+  const DELEN = window.DELEN || ['model', 'uitleg', 'detail', 'kranen', 'app', 'hulp', 'drie'];
   const rust = () => new Promise(ok => window.requestIdleCallback ? requestIdleCallback(ok, { timeout: 800 }) : setTimeout(ok, 200));
   let bezig;
   function delen() {
@@ -377,6 +394,7 @@ section[data-vouw]{padding-block:8px!important}section[data-vouw]:has(.vouw[open
   draai.addEventListener('input', () => { zelf = true; zet(+draai.value); });
   doek.addEventListener('pointerdown', e => { zelf = true; grijp = { x: e.clientX, nu }; doek.setPointerCapture(e.pointerId); });
   doek.addEventListener('pointermove', e => { if (grijp) zet(grijp.nu - (e.clientX - grijp.x) / doek.clientWidth * N * 1.1); });
+  doek.addEventListener('pointerup', e => { if (grijp && Math.abs(e.clientX - grijp.x) < 8) location.hash = '3d'; });
   ['pointerup', 'pointercancel'].forEach(n => doek.addEventListener(n, () => { grijp = null; }));
   addEventListener('resize', kies);
   function lus(t) {
@@ -386,7 +404,7 @@ section[data-vouw]{padding-block:8px!important}section[data-vouw]:has(.vouw[open
   }
 
   // ---------- Schermen: de link zelf opent altijd de landingspagina ----------
-  const SCHERM = { simulator: 'simulator', hulp: 'hulp' };
+  const SCHERM = { simulator: 'simulator', hulp: 'hulp', '3d': '3d' };
   async function ga(eerste) {
     const s = SCHERM[location.hash.slice(1)] || 'start';
     if (s !== 'start' && !window.Sim) {
@@ -402,8 +420,11 @@ section[data-vouw]{padding-block:8px!important}section[data-vouw]:has(.vouw[open
     if (!eerste) { scrollTo(0, 0); $('scherm-' + s).focus({ preventScroll: true }); }
     if (s === 'start') { kies(); requestAnimationFrame(t => { vorig = t; lus(t); }); }
     if (s === 'simulator') window.Sim.toon();
+    if (s === '3d') { window.Drie.open(window.DOEL3D); window.DOEL3D = null; } else window.Drie?.dicht();
   }
-  addEventListener('hashchange', () => ga());
+  // Terug naar het scherm waar je vandaan kwam
+  let vorige = ''; addEventListener('hashchange', e => { if (location.hash === '#3d') vorige = new URL(e.oldURL).hash; ga(); });
+  $('drie-terug').addEventListener('click', e => { e.preventDefault(); location.hash = vorige.slice(1) || 'start'; });
   document.addEventListener('click', e => { const b = e.target.closest('[data-voorbeeld]'); if (b) { window.Sim.voorbeeld(b.dataset.voorbeeld); location.hash = 'simulator'; } });
   ga(true);
 })();
