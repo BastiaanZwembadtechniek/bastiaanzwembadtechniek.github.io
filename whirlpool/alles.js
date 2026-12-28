@@ -123,6 +123,9 @@
   }
 
   function rnd(w) { w.zaad = (w.zaad * 16807) % 2147483647; return w.zaad / 2147483647; }
+  // Gewone waarden voor een whirlpool, volgens de installateur. Hierop oordeelt de pagina; de kast zelf doseert op zijn instelling.
+  const GEWOON = { ph: [7.2, 7.5], rx: [690, 750], rxVeilig: 650 }; // onder rxVeilig: eerst meten, niet baden
+  const oordeel = (v, [lo, hi], m, r) => v > hi + m ? (v > hi + r ? 'Te hoog' : 'Iets te hoog') : v < lo - m ? (v < lo - r ? 'Te laag' : 'Iets te laag') : 'Goed';
   const ta = w => w.alk * 50;
   // In warm water slaat kalk eerder neer. De pH waarbij dat begint is pK2 - pKs + een deel dat niet van de temperatuur afhangt.
   // pK2 en pKs (calciet) volgens Plummer en Busenberg, 1982. Uitkomst: de pH die bij T even kalkgevoelig is als ph bij 25 °C.
@@ -305,7 +308,7 @@
     };
   }
 
-  window.Whirlpool = { KLANT, A, nieuw, zetStart, vooruit, acties, kijk, redoxVan, phVan, dicBij, taGram, clPerMin, filterAan, krachtNa, vatDagen, kracht, mlCl, mlZuur, toeren, chloorUit, stroming, drukken, phDoelBij };
+  window.Whirlpool = { KLANT, A, nieuw, zetStart, vooruit, acties, kijk, redoxVan, phVan, dicBij, taGram, clPerMin, filterAan, krachtNa, vatDagen, kracht, mlCl, mlZuur, toeren, chloorUit, stroming, drukken, phDoelBij, GEWOON, oordeel };
 })();
 
 /* Alle uitlegteksten. Krijgt de samenvatting uit het model (Whirlpool.kijk) en de instellingen. */
@@ -403,22 +406,27 @@
   }
   // Korte uitleg voor het niveau Simpel: wat zie je, en wat kun je doen
   function simpel(k, s) {
+    const N = window.Whirlpool.GEWOON;
     const f = kraanfout(k); if (f) return f;
     const u = (kop, t, doe) => ({ kop, t: [t, doe] }), wacht = 'Je hoeft nu niets te doen.', hulp = 'Kijk bij Twijfels over redox of pH, of neem contact op.';
-    const erg = Math.abs(k.mPh - s.phSet) > 0.4 ? '' : 'iets ', ergR = s.redoxSet - k.mRedox > 100 ? '' : 'iets ';
-    const hoog = k.mPh > s.phSet + 0.15, laag = k.mPh < s.phSet - 0.15, weinig = k.mRedox < s.redoxSet - 20;
+    const erg = k.mPh > N.ph[1] + 0.4 || k.mPh < N.ph[0] - 0.4 ? '' : 'iets ', ergR = k.mRedox < N.rx[0] - 100 ? '' : 'iets ';
+    const hoog = k.mPh > N.ph[1] + 0.05, laag = k.mPh < N.ph[0] - 0.05, weinig = k.mRedox < N.rx[0] - 10;
+    const onder = k.mRedox < s.redoxSet - 20, zuurKlaar = k.mPh <= s.phSet + 0.05; // de kast doseert op zijn instelling, niet op de gewone waarden
     if (k.spoelt) return u('Het filter wordt schoongespoeld', 'Vuil water gaat naar het riool.', wacht);
     if (k.vult) return u('Er komt vers water bij', 'Het water stond te laag. De automatische bijvulling vult het vanzelf bij.', wacht);
     if (!k.flow) return u('Het filter staat stil', 'De kast kan nu niet meten en niet doseren.', 'Wacht tot het filter weer draait.');
     if (k.mengt && k.piek > 0.2) return u('De TA+ is nog niet gemengd', 'De kast meet daardoor even een te hoge pH.', 'Laat het water 5 tot 8 uur rondgaan en voeg niets toe.');
-    if (k.doorCl < 0.9 && weinig) return u('Er komt te weinig chloor in het water', 'De chloorpomp draait wel, maar het chloor komt er niet goed door.', 'Neem contact op. Dit kun je niet zelf oplossen.');
+    if (k.doorCl < 0.9 && weinig && onder) return u('Er komt te weinig chloor in het water', 'De chloorpomp draait wel, maar het chloor komt er niet goed door.', 'Neem contact op. Dit kun je niet zelf oplossen.');
     if (k.doorZuur < 0.9 && hoog) return u('Er komt te weinig zuur in het water', 'De zuurpomp draait wel, maar het zuur komt er niet goed door.', 'Neem contact op. Dit kun je niet zelf oplossen.');
     if (Math.abs(k.afwijking) > 30) return u('De meting klopt waarschijnlijk niet', 'De redox past niet bij het chloor in het water.', 'Meet het chloor met een teststrip en neem contact op.');
     if (k.bubbels) return u(`Er zitten ${k.baders} mensen in de whirlpool`, 'Baden verbruikt chloor, dus de redox kan zakken. Door de bubbels stijgt de pH.', 'De kast vult het chloor daarna vanzelf aan.');
+    if (weinig && !onder) return u(hoog ? `De pH is ${erg}te hoog en de redox is laag` : 'De redox is laag, maar zo staat de kast', `De kast staat op ${g(s.redoxSet)} en doseert daarom niet verder. Gewoon voor een whirlpool is ${N.rx[0]} tot ${N.rx[1]}.`, 'Meet het chloor met een teststrip en overleg met ons of de instelling omhoog moet.');
+    if (hoog && zuurKlaar) return u(`De pH is ${erg}te hoog`, `De kast staat op ${g(s.phSet, 1)} en doseert daarom geen zuur. Gewoon is 7,2 tot 7,5.`, 'Is dit niet tijdelijk zo afgesproken? Neem dan contact op.');
     if (hoog && weinig) return u(`De pH is ${erg}te hoog en de redox ${ergR}te laag`, 'Bij een hoge pH werkt chloor minder goed. De kast doseert nu zuur en chloor.', 'Wacht een paar uur. Verandert er na een dag niets? ' + hulp);
     if (hoog) return u(`De pH is ${erg}te hoog`, 'De kast doseert zuur om hem te laten zakken.', 'Wacht een paar uur. Is hij morgen nog te hoog? ' + hulp);
     if (weinig) return u(`De redox is ${ergR}te laag`, 'Er is te weinig werkzaam chloor. De kast doseert chloor.', 'Wacht een paar uur. Is hij morgen nog te laag? ' + hulp);
     if (laag) return u(`De pH is ${erg}te laag`, 'Er is iets te veel zuur in het water gekomen.', k.ta < 80 ? 'Laat de alkaliteit meten. Die is waarschijnlijk te laag.' : 'Wacht af, de pH stijgt vanzelf.');
+    if (k.mRedox > N.rx[1] + 10) return u('De redox is te hoog', 'Er zit misschien veel chloor in het water, of de pH is laag.', 'Meet het chloor met een teststrip voordat je gaat baden.');
     if (k.ta < 80) return u('Het lijkt goed, maar het kan zo veranderen', 'De alkaliteit (TA) is laag. Daardoor springen de pH en de redox snel heen en weer.', 'Laat de alkaliteit meten. Met TA+ wordt het water rustiger.');
     if (k.cl < 0.5) return u('De kast is tevreden', 'De pH en de redox kloppen met de instelling. Er zit wel weinig chloor in het water.', 'Meet het chloor met een teststrip.');
     return u('Alles is in orde', 'De pH en de redox zijn goed en blijven rustig.', wacht);
@@ -810,10 +818,11 @@
     zet('klok', `Tijd in de simulator: dag ${Math.floor(w.t / 1440) + 1}, ${uurTekst(w.t)}`);
     const v = (id, t, e) => { const h = `${t}<small>${e}</small>`; if ($(id).innerHTML !== h) $(id).innerHTML = h; };
     zet('v-mv', g(k.mRedox)); zet('v-mph', g(k.mPh, 1)); zet('v-temp', g(k.T, 1) + '°'); zet('w-temp', k.warmt ? 'Warmt op' : k.T < w.s.tempSet - 1 ? 'Te koud' : 'Warm genoeg');
+    $('veilig').hidden = k.mRedox >= M.GEWOON.rxVeilig;
+    zet('norm', `Gewoon voor een whirlpool is een pH van 7,2 tot 7,5 en een redox van 690 tot 750 mV.${w.s.redoxSet < 690 ? ` De rX-instelling van ${g(w.s.redoxSet)} is dus laag. Meet eerst het chloor en overleg met ons voordat je hem op je eigen kast verhoogt.` : ''}`);
     zet('ph-temp', `Het water is ${g(k.T, 1)} °C. ${k.T > 27 ? 'In warm water slaat kalk eerder neer.' : 'De temperatuur heeft nu weinig invloed.'} Omgerekend is pH ${g(M.phDoelBij(w.s.phSet, k.T), 1)} bij deze temperatuur vergelijkbaar met ${g(w.s.phSet, 1)} bij 25 °C. Dit is een schatting. De simulator doseert op de ingestelde ${g(w.s.phSet, 1)}, net als Vistapool laat zien. Overleg voordat je de instelling op je eigen kast verandert.`); zet('z-ph', g(w.s.phSet, 1)); zet('z-mv', g(w.s.redoxSet));
     [['b-ph', k.mPh / w.s.phSet], ['b-mv', k.mRedox / w.s.redoxSet]].forEach(([id, f]) => $(id).setAttribute('stroke-dasharray', `${Math.max(0, Math.min(1, f)) * 100} 200`)); v('v-ph', g(k.ph, 2), ''); v('v-cl', g(k.cl, 1), 'ppm'); v('v-ta', g(k.ta), 'ppm');
-    const oord = (v, s, m, r) => k.fl1 ? 'Melding FL1' : v > s + m ? (v > s + r ? 'Te hoog' : 'Iets te hoog') : v < s - m ? (v < s - r ? 'Te laag' : 'Iets te laag') : 'Goed';
-    [['w-ph', oord(k.mPh, w.s.phSet, 0.15, 0.4)], ['w-mv', oord(Math.min(k.mRedox, w.s.redoxSet), w.s.redoxSet, 20, 100)]].forEach(([id, t]) => { zet(id, t); $(id).dataset.st = t; });
+    [['w-ph', k.fl1 ? 'Melding FL1' : M.oordeel(k.mPh, M.GEWOON.ph, 0.05, 0.4)], ['w-mv', k.fl1 ? 'Melding FL1' : M.oordeel(k.mRedox, M.GEWOON.rx, 10, 100)]].forEach(([id, t]) => { zet(id, t); $(id).dataset.st = t; });
     schema(k); if (complex()) grafieken();
     const nuT = performance.now(), snelWissel = k.spoelt || k.vult;
     if (meteen || nuT - kopT > (snelWissel ? 600 : niveau === 1 ? 900 : 2500)) { // niet flikkeren: tekst blijft even staan

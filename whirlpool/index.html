@@ -12,8 +12,8 @@
 <meta property="og:image" content="https://bastiaanzwembadtechniek.github.io/whirlpool/voorbeeld.jpg">
 <meta name="description" content="Zie wat er in het water van een whirlpool gebeurt, en hoe de Aqua Easy daarop reageert.">
 <link rel="icon" href="data:,">
-<link rel="preload" as="image" type="image/webp" fetchpriority="high" href="staand.webp?de525945" media="(max-width: 759.98px)">
-<link rel="preload" as="image" type="image/webp" fetchpriority="high" href="breed.webp?de525945" media="(min-width: 760px)">
+<link rel="preload" as="image" type="image/webp" fetchpriority="high" href="staand.webp?43812670" media="(max-width: 759.98px)">
+<link rel="preload" as="image" type="image/webp" fetchpriority="high" href="breed.webp?43812670" media="(min-width: 760px)">
 <style>
 :root{--inkt:#10303b;--zacht:#4c666f;--vlak:#e4eded;--kaart:#fbfdfd;--lijn:#c3d2d4;--kast:#1c63a8;--donker:#0d3340;--accent:#0f6f82;--goed:#17694a;--let:#8a5200;--fout:#ab2a20}
 *{box-sizing:border-box}
@@ -155,6 +155,8 @@ section[data-vouw]{padding-block:8px!important}section[data-vouw]:has(.vouw[open
 @media(max-width:759px){.meters{grid-template-columns:1.2fr 1fr}[data-niveau="2"] .groep,[data-niveau="3"] .groep{padding-inline:8px}[data-niveau="2"] .kast dl,[data-niveau="3"] .kast dl{gap:4px}[data-niveau="2"] .water dl,[data-niveau="3"] .water dl{gap:5px}[data-niveau="2"] .water dd,[data-niveau="3"] .water dd{font-size:1.08rem}}
 .ring.temp dd{position:static}.ring.temp{align-content:start}[data-niveau="1"] .ring.temp .oordeel{white-space:nowrap}
 @media(max-width:380px){[data-niveau="2"] .water dd,[data-niveau="3"] .water dd{font-size:.98rem}.water dd small{font-size:.66rem}}
+#norm{margin-top:12px;font-size:1rem}
+.veilig{background:#fcebe8;border:1px solid #dd9d96;border-radius:10px;padding:11px 13px;margin:12px 0;font-size:1rem;line-height:1.45;color:#5c1a12}.veilig[hidden]{display:none}.uitleg .veilig{margin:0 0 12px}
 </style>
 </head>
 <body data-scherm="start" data-niveau="1">
@@ -172,10 +174,11 @@ section[data-vouw]{padding-block:8px!important}section[data-vouw]:has(.vouw[open
     <h2>Dit staat er in Vistapool</h2>
     <p>In de cirkel staat de meting. Het kleine getal rechtsboven is de instelling waar de kast naartoe stuurt. Dit was de stand op 28 december 2026.</p>
     <dl class="stand">
-      <div><dt>pH <b>7,7</b></dt><dd>Ingesteld op 7,4. De pH is iets te hoog. De zuurpomp doseert om hem te laten zakken.</dd></div>
-      <div><dt>Redox (rX) <b>486</b></dt><dd>Ingesteld op 570. De redox is nog te laag. De chloorpomp doseert om hem te laten stijgen.</dd></div>
+      <div><dt>pH <b>7,7</b></dt><dd>Ingesteld op 7,4. Gewoon is 7,2 tot 7,5, dus de pH is iets te hoog. De zuurpomp doseert om hem te laten zakken.</dd></div>
+      <div><dt>Redox (rX) <b>486</b></dt><dd>Ingesteld op 570. Gewoon voor een whirlpool is 690 tot 750, dus de redox en de instelling zijn laag. Overleg met ons voordat je de instelling verhoogt.</dd></div>
       <div><dt>Water <b>39 °C</b></dt><dd>In zulk warm water is chloor snel verbruikt.</dd></div>
     </dl>
+    <p class="veilig"><b>De redox is lager dan 650.</b> Meet eerst het vrije chloor en de pH met een teststrip. Ga niet in het water zolang die niet goed zijn. Twijfel je? Neem contact op.</p>
   </div>
 </div>
 
@@ -185,7 +188,7 @@ section[data-vouw]{padding-block:8px!important}section[data-vouw]:has(.vouw[open
   <div class="hulpvak">
     <p class="inleiding">Klik aan wat je ziet. Zijn pH en redox allebei niet goed? Begin dan bij de pH, want een te hoge pH houdt ook de redox laag.</p>
     <section class="snelkijk"><h2>Begin met kijken</h2><p>Dit duurt twee minuten, en je hoeft niets aan te raken.</p>
-      <ol><li>Staat er een melding op de kast of in Vistapool?</li><li>Draait de filterpomp?</li><li>Staat het water in de whirlpool hoog genoeg?</li><li>Zit er nog genoeg in het chloorvat en het zuurvat?</li><li>Zie je ergens iets lekken? Blijf er dan vanaf en neem contact op.</li></ol></section>
+      <ol><li>Staat er een melding op de kast of in Vistapool?</li><li>Draait de filterpomp?</li><li>Staat het water in de whirlpool hoog genoeg?</li><li>Zit er nog genoeg in het chloorvat en het zuurvat?</li><li>Zie je ergens iets lekken? Blijf er dan vanaf en neem contact op.</li></ol><p class="veilig"><b>Is de redox lager dan 650?</b> Meet eerst het vrije chloor en de pH met een teststrip. Ga niet in het water zolang die niet goed zijn. Twijfel je? Neem contact op.</p></section>
     <div id="punten"></div>
     <section class="direct"><h2>Neem meteen contact op bij</h2>
       <ul><li>een lekkage van chloor of zuur</li><li>een sterke chloorlucht in de technische ruimte</li><li>chloor en zuur die bij elkaar zijn gekomen</li></ul>
@@ -225,7 +228,8 @@ section[data-vouw]{padding-block:8px!important}section[data-vouw]:has(.vouw[open
   <div class="kolom">
     <section class="uitleg" style="order:1">
       <h2>Wat gebeurt er nu?</h2>
-      <p class="laatst" id="laatst" aria-live="polite"></p>
+      <p class="veilig" id="veilig" hidden><b>Staat je eigen kast onder de 650 mV?</b> Meet eerst het vrije chloor en de pH met een teststrip. Ga niet in het water zolang die niet goed zijn. Twijfel je? Neem contact op.</p>
+<p class="laatst" id="laatst" aria-live="polite"></p>
       <h3 id="u-kop"></h3>
       <div id="u-tekst"></div>
     </section>
@@ -266,7 +270,7 @@ section[data-vouw]{padding-block:8px!important}section[data-vouw]:has(.vouw[open
 
     <section style="order:3" id="eigen" data-vanaf="2">
       <h2>Zet hem zoals jouw installatie</h2>
-      <h3>Wat lees je op jouw kast of in Vistapool?</h3><div id="i-nu"></div><div id="i-set"></div><p class="klein" id="ph-temp"></p>
+      <h3>Wat lees je op jouw kast of in Vistapool?</h3><div id="i-nu"></div><div id="i-set"></div><p class="klein" id="norm"></p><p class="klein" id="ph-temp"></p>
       <h3 id="l-pomp">Snelheid van de filterpomp</h3>
       <div class="keus" role="group" aria-labelledby="l-pomp"><button type="button" data-pomp="1">1</button><button type="button" data-pomp="2">2</button><button type="button" data-pomp="3">3</button></div>
       <div id="i-rpm"></div>
@@ -331,7 +335,7 @@ section[data-vouw]{padding-block:8px!important}section[data-vouw]:has(.vouw[open
 <aside class="beta"><b>Dit is een bètatest</b>
 <p>Deze pagina is gemaakt door Bastiaan, als proef. We willen weten of een hulpmiddel als dit kan helpen bij een storing in de waterkwaliteit of de meting.</p>
 <p>De uitkomsten zijn schattingen en vervangen geen watermeting of advies van een monteur. Er kunnen geen rechten aan worden ontleend. Waterstijl en de maker zijn niet aansprakelijk voor schade of problemen door het gebruik van deze pagina. Twijfel je? Neem dan eerst contact op.</p></aside>
-<script>window.VERSIE='?de525945';window.DELEN=['alles'];window.BUNDEL={"staand": ["staand.bin?de525945", [40740, 41638, 42100, 42726, 42998, 43768, 44170, 44238, 44834, 45774, 46604, 46678, 46858, 47614, 47670, 47872, 48252, 48564, 48756, 50098, 50400, 49668, 49896, 50186, 50608, 50504, 51568, 51778, 51438]], "breed": ["breed.bin?de525945", [50256, 51090, 50952, 51730, 52928, 53700, 53286, 54018, 54726, 55968, 56974, 57670, 58256, 58720, 59358, 60974, 61586, 61126, 61144, 61772, 61716, 61348, 61762, 61402, 61560, 61858, 61718, 61968, 62282]]};window.BEELDEN=s=>s+'.webp?de525945';</script>
+<script>window.VERSIE='?43812670';window.DELEN=['alles'];window.BUNDEL={"staand": ["staand.bin?43812670", [40740, 41638, 42100, 42726, 42998, 43768, 44170, 44238, 44834, 45774, 46604, 46678, 46858, 47614, 47670, 47872, 48252, 48564, 48756, 50098, 50400, 49668, 49896, 50186, 50608, 50504, 51568, 51778, 51438]], "breed": ["breed.bin?43812670", [50256, 51090, 50952, 51730, 52928, 53700, 53286, 54018, 54726, 55968, 56974, 57670, 58256, 58720, 59358, 60974, 61586, 61126, 61144, 61772, 61716, 61348, 61762, 61402, 61560, 61858, 61718, 61968, 62282]]};window.BEELDEN=s=>s+'.webp?43812670';</script>
 <script>
 /* Landingspagina: draaibaar 3D-beeld en wisselen tussen start, simulator en hulp. */
 (function () {
