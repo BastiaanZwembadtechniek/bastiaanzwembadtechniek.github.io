@@ -12,8 +12,8 @@
 <meta property="og:image" content="https://bastiaanzwembadtechniek.github.io/whirlpool/voorbeeld.jpg">
 <meta name="description" content="Zie wat er in het water van een whirlpool gebeurt, en hoe de Aqua Easy daarop reageert.">
 <link rel="icon" href="data:,">
-<link rel="preload" as="image" type="image/webp" fetchpriority="high" href="staand.webp?209f9ea3" media="(max-width: 759.98px)">
-<link rel="preload" as="image" type="image/webp" fetchpriority="high" href="breed.webp?209f9ea3" media="(min-width: 760px)">
+<link rel="preload" as="image" type="image/webp" fetchpriority="high" href="staand.webp?97b39141" media="(max-width: 759.98px)">
+<link rel="preload" as="image" type="image/webp" fetchpriority="high" href="breed.webp?97b39141" media="(min-width: 760px)">
 <style>
 :root{--inkt:#10303b;--zacht:#4c666f;--vlak:#e4eded;--kaart:#fbfdfd;--lijn:#c3d2d4;--kast:#1c63a8;--donker:#0d3340;--accent:#0f6f82;--goed:#17694a;--let:#8a5200;--fout:#ab2a20}
 *{box-sizing:border-box}
@@ -121,12 +121,12 @@ footer{max-width:1240px;margin:auto;padding:6px 18px 28px;font-size:.88rem;color
 .water dl{height:calc(100% - 1.6rem);align-items:center}
 .vatkeus{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px}.vatkeus select{font:inherit;min-height:46px;padding:6px 10px;border:1px solid #8aa3a9;border-radius:10px;background:#fff;color:inherit}
 .vatkop{margin-top:10px;font-size:1.05rem}.vatkop b{font-size:2rem;font-weight:650}#vat-graf svg{display:block;width:100%;max-width:480px}#vat-graf text{font-size:12px;fill:var(--zacht)}#vat-graf .doelt{fill:var(--inkt);font-weight:650}#vat-nieuw{width:100%;margin-top:12px}
-.hulpvak{max-width:820px;display:grid;gap:16px}.inleiding{font-size:1.05rem}#punten{display:grid;gap:10px}
-#punten details{margin:0;background:var(--kaart);border:1px solid var(--lijn);border-radius:12px}#punten summary{padding:14px 16px;font-size:1.05rem;font-weight:650;line-height:1.35}#punten details[open] summary{color:var(--accent)}
+.hulpvak{max-width:820px;display:grid;gap:16px}.inleiding{font-size:1.05rem}.kaarten{display:grid;gap:10px}
+.kaarten details{margin:0;background:var(--kaart);border:1px solid var(--lijn);border-radius:12px}.kaarten summary{padding:14px 16px;font-size:1.05rem;font-weight:650;line-height:1.35}.kaarten details[open] summary{color:var(--accent)}
 .punt{padding:0 16px 16px;display:grid;gap:14px}.punt h3{font-size:1rem;margin-bottom:4px}.hulpvak ul{list-style:disc;padding-left:20px}.hulpvak li+li{margin-top:4px}.punt .bel{background:#fdf4e3;border-radius:10px;padding:12px 14px}.hulpvak .direct{background:#fcebe8!important}.hulpvak section p{margin-top:8px}.hulpvak section{padding:16px 18px!important}
 @media(min-width:760px){#beeld3d{height:auto;aspect-ratio:16/10;max-height:calc(100vh - 20px)}.heldtekst{position:absolute;left:0;bottom:0;max-width:430px;border-radius:0 16px 0 0;padding:22px 26px 24px}.draai{left:auto;right:24px;top:auto;bottom:18px;transform:none;background:#fffc;border-radius:10px;padding:8px 14px 2px}.stand{grid-template-columns:repeat(3,1fr)}.meters{grid-template-columns:1fr 2fr}.ring dt{max-width:110px}}
 @media(max-width:380px){.groep .ring dd{font-size:.95rem}}
-.weg small{display:block;font-size:.88rem;font-weight:500;margin-top:1px}#punten h2{margin:10px 0 0}#punten h2:first-child{margin-top:0}
+.weg small{display:block;font-size:.88rem;font-weight:500;margin-top:1px}.kaarten h2{margin:10px 0 0}.kaarten h2:first-child{margin-top:0}
 .beta{max-width:1100px;margin:0 auto;padding:16px 18px 32px;border-top:1px solid #a9bfc3;font-size:.9rem;color:var(--zacht)}.beta b{color:var(--inkt)}.beta p{margin-top:6px;max-width:75ch}
 #detail{--maat:1}#detail.maat0{--maat:.5}#detail.maat1{--maat:.74}.d-maat{transform:scale(var(--maat))}#detail.vast .d-knop,#detail.wiel .d-vast{display:none}#dw-nr{font-weight:700;font-size:15px!important}.vol{width:100%;margin-top:12px}#dichtbij{scroll-margin-top:110px}#dichtbij .schuif{margin-top:6px}
 body[data-niveau="1"] [data-vanaf],body[data-niveau="2"] [data-vanaf="3"]{display:none!important}body[data-niveau] .toon.toon[data-vanaf]{display:block!important}
@@ -165,6 +165,10 @@ section[data-vouw]{padding-block:8px!important}section[data-vouw]:has(.vouw[open
 .drie-onder{position:absolute;left:0;right:0;bottom:0;max-width:520px;padding:0 12px calc(12px + env(safe-area-inset-bottom));pointer-events:none}.drie-onder>*{pointer-events:auto}#drie-kaart{background:var(--kaart);border-radius:14px 14px 0 0;padding:14px 16px 4px}#drie-kaart h2{font-size:1.15rem;margin:0 0 4px}#drie-kaart .keus{margin-top:10px}#drie-kaart .nu3{font-weight:650;color:var(--accent)}.drie-tip{background:var(--kaart);border-radius:0 0 14px 14px;padding:4px 16px 12px;font-size:.88rem;color:var(--zacht)}#drie-heel{min-height:44px;padding:0 14px;border:0;border-radius:10px;background:var(--donker);color:#fff;margin-bottom:8px}#drie-heel[hidden]{display:none}
 .naar3d{display:flex;align-items:center;justify-content:center;min-height:46px;margin-top:12px;border-radius:10px;background:var(--accent);color:#fff;font-weight:650;text-decoration:none;text-align:center;padding:8px 12px}#schema svg{cursor:pointer}
 @media(min-width:800px){.drie-onder{left:auto;right:0;width:400px}}
+/* Uitleg bij woorden, en stappenplannen */
+.woord{all:unset;display:inline;cursor:pointer;text-decoration:underline dotted 2px;text-decoration-color:var(--accent);text-underline-offset:4px;-webkit-tap-highlight-color:#0f6f8233}.woord:focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:3px}.woord[aria-expanded=true]{background:#cfe8ec;color:var(--inkt)}.stand .woord{text-decoration-color:#8fd0de}
+#woordbox{position:absolute;z-index:30;width:min(320px,calc(100vw - 24px));background:var(--kaart);color:var(--inkt);border:1px solid var(--accent);border-radius:12px;padding:14px 52px 14px 16px;box-shadow:0 8px 28px #0d334040}#woordbox p{margin-top:4px}#woordbox .dun{margin-top:10px}#woordbox .dicht{position:absolute;right:4px;top:4px;width:44px;height:44px;border:0;background:none;font-size:1.6rem;line-height:1;color:var(--zacht);cursor:pointer}
+.hulpvak .stappen{list-style:decimal;padding-left:26px}.hulpvak .stappen li{padding-left:4px}.hulpvak .stappen li+li{margin-top:8px}.stappen li::marker{font-weight:700;color:var(--accent)}.wissel{display:block;width:100%;max-width:400px;margin:auto}.waarden caption{text-align:left;font-weight:650;font-size:1rem;padding-bottom:4px}.waarden{font-size:1rem}.kaarten details{scroll-margin-top:12px}
 </style>
 </head>
 <body data-scherm="start" data-niveau="1">
@@ -174,7 +178,7 @@ section[data-vouw]{padding-block:8px!important}section[data-vouw]:has(.vouw[open
     <div class="heldtekst">
       <h1>Zo werkt jouw whirlpool</h1>
       <p>Probeer uit wat er met pH en redox gebeurt. Je verandert hier niets aan je echte whirlpool.</p>
-      <div class="wegen"><a class="weg hoofd" href="#simulator">Start de simulator</a><a class="weg" href="#3d">Bekijk hem in 3D<small>Draai hem rond en zie het water stromen</small></a><a class="weg" href="#hulp">Twijfels over redox of pH?<small>Of een melding: FL1, FL2, TNK of AL3</small></a></div>
+      <div class="wegen"><a class="weg hoofd" href="#simulator">Start de simulator</a><a class="weg" href="#3d">Bekijk hem in 3D<small>Draai hem rond en zie het water stromen</small></a><a class="weg" href="#hulp">Twijfels over redox of pH?<small>Ook voor meldingen, het chloorvat en zelf meten</small></a></div>
     </div>
     <label class="draai"><span>Draai de installatie</span><input type="range" id="draai" min="0" max="28" step="any" value="14"></label>
   </div>
@@ -201,10 +205,11 @@ section[data-vouw]{padding-block:8px!important}section[data-vouw]:has(.vouw[open
 <div class="scherm" id="scherm-hulp" tabindex="-1" hidden>
   <header class="kop"><h1>Twijfels over redox of pH?</h1><nav><a href="#start">Installatie</a><a href="#simulator">Simulator</a></nav></header>
   <div class="hulpvak">
-    <p class="inleiding">Klik aan wat je ziet. Zijn pH en redox allebei niet goed? Begin dan bij de pH, want een te hoge pH houdt ook de redox laag.</p>
+    <p class="inleiding">Klik aan wat je ziet. Is een woord onderstreept? Tik erop voor uitleg. Zijn pH en redox allebei niet goed? Begin dan bij de pH, want een te hoge pH houdt ook de redox laag.</p>
     <section class="snelkijk"><h2>Begin met kijken</h2><p>Dit duurt twee minuten, en je hoeft niets aan te raken.</p>
       <ol><li>Staat er een melding op de kast of in Vistapool?</li><li>Draait de filterpomp?</li><li>Staat het water in de whirlpool hoog genoeg?</li><li>Zit er nog genoeg in het chloorvat en het zuurvat?</li><li>Zie je ergens iets lekken? Blijf er dan vanaf en neem contact op.</li></ol><p class="veilig"><b>Is de redox lager dan 650?</b> Meet eerst het vrije chloor en de pH met een teststrip. Ga niet in het water zolang die niet goed zijn. Twijfel je? Neem contact op.</p></section>
-    <div id="punten"></div>
+    <div id="punten" class="kaarten"></div>
+    <div id="doe" class="kaarten"></div>
     <section class="direct"><h2>Neem meteen contact op bij</h2>
       <ul><li>een lekkage van chloor of zuur</li><li>een sterke chloorlucht in de technische ruimte</li><li>chloor en zuur die bij elkaar zijn gekomen</li></ul>
       <p>Blijf dan uit de ruimte en zet als dat veilig kan de deur open. Bel 112 als iemand benauwd wordt.</p></section>
@@ -349,10 +354,11 @@ section[data-vouw]{padding-block:8px!important}section[data-vouw]:has(.vouw[open
 </main>
 <footer>De simulator start met de pH, redox en temperatuur uit Vistapool. Het chloor en de alkaliteit zijn geschat, want die meet de kast niet. De tijd loopt versneld en de getallen zijn een benadering. Meet het echte water voordat er iets wordt toegevoegd of ingesteld, en voeg nooit chloor en zuur samen.</footer>
 </div>
+<div id="woordbox" role="status" hidden></div>
 <aside class="beta"><b>Dit is een bètatest</b>
 <p>Deze pagina is gemaakt door Bastiaan, als proef. We willen weten of een hulpmiddel als dit kan helpen bij een storing in de waterkwaliteit of de meting.</p>
 <p>De uitkomsten zijn schattingen en vervangen geen watermeting of advies van een monteur. Er kunnen geen rechten aan worden ontleend. Waterstijl en de maker zijn niet aansprakelijk voor schade of problemen door het gebruik van deze pagina. Twijfel je? Neem dan eerst contact op.</p></aside>
-<script>window.VERSIE='?209f9ea3';window.DELEN=['alles'];window.MODEL3D='model3d.bin?209f9ea3';window.BUNDEL={"staand": ["staand.bin?209f9ea3", [40740, 41638, 42100, 42726, 42998, 43768, 44170, 44238, 44834, 45774, 46604, 46678, 46858, 47614, 47670, 47872, 48252, 48564, 48756, 50098, 50400, 49668, 49896, 50186, 50608, 50504, 51568, 51778, 51438]], "breed": ["breed.bin?209f9ea3", [50256, 51090, 50952, 51730, 52928, 53700, 53286, 54018, 54726, 55968, 56974, 57670, 58256, 58720, 59358, 60974, 61586, 61126, 61144, 61772, 61716, 61348, 61762, 61402, 61560, 61858, 61718, 61968, 62282]]};window.BEELDEN=s=>s+'.webp?209f9ea3';</script>
+<script>window.VERSIE='?97b39141';window.DELEN=['alles'];window.MODEL3D='model3d.bin?97b39141';window.BUNDEL={"staand": ["staand.bin?97b39141", [40740, 41638, 42100, 42726, 42998, 43768, 44170, 44238, 44834, 45774, 46604, 46678, 46858, 47614, 47670, 47872, 48252, 48564, 48756, 50098, 50400, 49668, 49896, 50186, 50608, 50504, 51568, 51778, 51438]], "breed": ["breed.bin?97b39141", [50256, 51090, 50952, 51730, 52928, 53700, 53286, 54018, 54726, 55968, 56974, 57670, 58256, 58720, 59358, 60974, 61586, 61126, 61144, 61772, 61716, 61348, 61762, 61402, 61560, 61858, 61718, 61968, 62282]]};window.BEELDEN=s=>s+'.webp?97b39141';</script>
 <script>
 /* Landingspagina: draaibaar 3D-beeld en wisselen tussen start, simulator en hulp. */
 (function () {
